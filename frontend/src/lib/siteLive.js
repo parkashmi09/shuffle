@@ -1,7 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { io } from "socket.io-client";
 import { SOCKET_BASE } from "../exchange/services/realtime";
-import { tokens } from "./api";
+import { invalidateSharedReads, tokens } from "./api";
+import { liveState, onSyncWanted, publishLiveState, setLiveActive } from "./liveStore";
+import { playChime, primeChime } from "./chime";
+import { alertError, alertSuccess } from "./alerts";
 import { agentPlayerCaps, underAgentBase } from "./agentBase";
 
 /**
@@ -59,22 +62,139 @@ const decode = (frame) => {
   }
 };
 
+/**
+ * Player pushes the session listens to, as in hash (services/realtime.js): every balance after a
+ * movement (`CREDIT`, hashed name — backend packages/socket/src/events.js), the account itself
+ * changed (`accountUpdated`), a coin switched (`currenciesUpdated`, the new list), and each
+ * (re)connect, after which a missed push is made up by re-reading.
+ */
+export const LIVE = Object.freeze({
+  CREDIT: "660cb6fe7737d7b70e7a07b706b93f70",
+  ACCOUNT_UPDATED: "accountUpdated",
+  CURRENCIES_UPDATED: "currenciesUpdated",
+  CONNECT: "connect",
+});
+const relays = new Map(Object.values(LIVE).map((event) => [event, new Set()]));
+
+/** Listen to one of `LIVE`; returns the unsubscribe. The handler gets the decoded frame. */
+export function onLive(event, fn) {
+  relays.get(event)?.add(fn);
+  return () => relays.get(event)?.delete(fn);
+}
+
+/* ── SYNC_STATE (as in hash services/realtime.js) ─────────────────────────
+ * The client's state in one scrambled reply ({ me, profile, balances, preferences } signed in;
+ * { flags, features, currencies, branding, avatars, region } for everyone — backend
+ * modules/sync/sockets.js), kept in lib/liveStore.js, which answers those GETs in api.js. Asked on
+ * connect, on every push below, every 30 s while visible, when the tab comes back, and when
+ * liveStore asks. `d` = base64(JSON XOR sha256(`${socket.id}:${SALT}`)): scrambled, not secret. */
+const SYNC_STATE = "3b84d3951808e13e1b8c65a67d6b7235";
+const SALT = "p567.sync.v1";
+const TICK_MS = 30000;
+let inFlight = false;
+/** A sync was wanted while one was in flight: that reply may predate what wanted it, so ask again. */
+let again = false;
+let keyFor = { id: null, key: null };
+/** The token this connection's handshake carried (null = a visitor's). */
+let openedWith = null;
+/** When the last CREDIT landed: a sync asked before it carries the balances from before it. */
+let pushedAt = 0;
+
+async function unscramble(d, id) {
+  if (keyFor.id !== id) keyFor = { id, key: new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${id}:${SALT}`))) };
+  const bytes = Uint8Array.from(atob(d), (c) => c.charCodeAt(0));
+  for (let i = 0; i < bytes.length; i += 1) bytes[i] ^= keyFor.key[i % keyFor.key.length];
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function sync() {
+  if (!socket?.connected || inFlight) return;
+  inFlight = true;
+  const { id } = socket;
+  const token = openedWith;
+  const askedAt = Date.now();
+  socket.timeout(8000).emit(SYNC_STATE, null, (err, reply) => {
+    inFlight = false;
+    if (again) {
+      again = false;
+      sync();
+    }
+    const body = err ? null : decode(reply);
+    if (!body?.status || typeof body.d !== "string" || socket?.id !== id) return;
+    unscramble(body.d, id).then((state) => {
+      // Asked before a balance push: keep the pushed balances, not this older read's.
+      const pushed = askedAt < pushedAt ? liveState()?.balances : null;
+      publishLiveState(pushed ? { ...state, balances: pushed } : state, token, askedAt);
+    }, () => {});
+  });
+}
+
+const syncIfVisible = () => {
+  if (!document.hidden) sync();
+};
+
+/* CREDIT carries every balance (`{ status, credit: { inr, usdt, … } }`): into the store at once, so
+   a read answered from it before the next sync does not show the old figure. */
+function applyCredit(body) {
+  const last = liveState();
+  if (!last?.signedIn || !last.balances || !body?.status || !body.credit || typeof body.credit !== "object") return;
+  const balances = { ...last.balances };
+  for (const [code, value] of Object.entries(body.credit)) balances[code.toUpperCase()] = value;
+  pushedAt = Date.now();
+  publishLiveState({ ...last, balances }, openedWith);
+}
+
+/* `{ status, unread, notification: { id, kind, title, link } }` (backend notifyPlayer): a frame that
+   carries a `notification` is a new notice — chime and toast, once per notice. */
+const BAD_NEWS = /_(rejected|failed)$/;
+const toasted = new Set();
+function applyNotice(body) {
+  const notice = body?.status ? body.notification : null;
+  if (!notice?.title) return;
+  const id = String(notice.id ?? `${notice.kind}:${notice.title}`);
+  if (toasted.has(id)) return;
+  toasted.add(id);
+  if (toasted.size > 200) toasted.delete(toasted.values().next().value);
+  playChime();
+  (BAD_NEWS.test(String(notice.kind)) ? alertError : alertSuccess)(notice.title);
+}
+
 let socket = null;
 /** Called once from main.jsx. A socket that cannot open only loses the live part. */
 export function startSiteLive() {
   if (socket || typeof window === "undefined") return;
   try {
     // The token (re-read on every connect) puts a signed-in socket in the player's room, so their own pushes arrive.
-    socket = io(SOCKET_BASE || undefined, { path: "/ws/user/socket.io", transports: ["websocket"], reconnection: true, auth: (cb) => cb({ token: tokens.access() || undefined }) });
+    socket = io(SOCKET_BASE || undefined, { path: "/ws/user/socket.io", transports: ["websocket"], reconnection: true, auth: (cb) => {
+      openedWith = tokens.access() || null;
+      cb({ token: openedWith || undefined });
+    } });
   } catch {
+    setLiveActive(false);
     return;
   }
-  socket.on("featuresUpdated", () => bump("features", "branding"));
-  socket.on("siteConfigUpdated", () => bump("flags"));
+  onSyncWanted((force) => (force && inFlight ? (again = true) : sync()));
+  socket.on("connect", () => {
+    setLiveActive(true);
+    if (openedWith) primeChime();
+    sync();
+  });
+  // Down: reads go over HTTP until it is back (a rebind's own disconnect is handled there).
+  socket.on("connect_error", () => setLiveActive(false));
+  socket.on("disconnect", (reason) => reason !== "io client disconnect" && setLiveActive(false));
+  socket.on(LIVE.CREDIT, (frame) => applyCredit(decode(frame)));
+  for (const name of [LIVE.CREDIT, "accountUpdated", "featuresUpdated", "siteConfigUpdated", "currenciesUpdated"]) socket.on(name, sync);
+  setInterval(syncIfVisible, TICK_MS);
+  document.addEventListener("visibilitychange", syncIfVisible);
+  for (const event of Object.values(LIVE)) socket.on(event, (frame) => relays.get(event).forEach((fn) => fn(decode(frame))));
+  // An owner / admin save: the kept public reads (api.js) are stale too.
+  socket.on("featuresUpdated", () => (invalidateSharedReads(), bump("features", "branding")));
+  socket.on("siteConfigUpdated", () => (invalidateSharedReads(), bump("flags")));
+  socket.on("currenciesUpdated", invalidateSharedReads);
   socket.on("contentUpdated", (frame) => {
     const scopes = decode(frame)?.scopes;
     if (!Array.isArray(scopes)) return;
-    if (scopes.includes("admin:branding")) bump("branding");
+    if (scopes.includes("admin:branding")) (invalidateSharedReads(), bump("branding"));
     if (scopes.includes("admin:site-content")) bump("content");
   });
   // An admin's KYC review (`{ notification: { kind: "kyc_approved" | "kyc_rejected" } }`) re-reads every KYC gate.
@@ -82,6 +202,7 @@ export function startSiteLive() {
   // Every push also re-reads an open notifications panel.
   socket.on("notificationsUnread", (frame) => {
     bump("notifications");
+    applyNotice(decode(frame));
     const kind = String(decode(frame)?.notification?.kind ?? "");
     if (kind.startsWith("kyc_")) bump("kyc");
     if (kind.startsWith("affiliate_")) bump("affiliate");
@@ -91,7 +212,13 @@ export function startSiteLive() {
 
 /** Sign-in / sign-out: reconnect so the socket joins (or leaves) the player's room. */
 export function rebindSiteLive() {
-  socket?.disconnect().connect();
+  if (!socket) return;
+  // The store held the previous session's state: cleared, then reads wait for the new socket's.
+  setLiveActive(false);
+  inFlight = false;
+  again = false;
+  socket.disconnect().connect();
+  setLiveActive(true);
 }
 
 /* ── signed-in socket events ──────────────────────────────────────────── */

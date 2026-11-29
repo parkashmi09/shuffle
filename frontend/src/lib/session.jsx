@@ -8,7 +8,8 @@ import {
   site as siteApi,
   wallet as walletApi,
 } from "./endpoints";
-import { rebindSiteLive, setPlayerCapabilities } from "./siteLive";
+import { LIVE, onLive, rebindSiteLive, setPlayerCapabilities } from "./siteLive";
+import { setCoins } from "./currencies";
 import { agentPlayerCaps } from "./agentBase";
 import {
   clearStoredReferral,
@@ -196,6 +197,34 @@ export function SessionProvider({ children }) {
       return null;
     }
   }, []);
+
+  /**
+   * Money that arrives from elsewhere (a tip, an admin credit, a settled round) shows without a
+   * reload, as in hash: `CREDIT` carries every balance; `accountUpdated` re-reads the wallet; a
+   * (re)connect or the tab coming back into view re-reads it in case a push was missed.
+   */
+  useEffect(() => {
+    if (state.status !== "authenticated") return undefined;
+    const refresh = () => {
+      if (document.visibilityState === "visible") loadBalances();
+    };
+    const offs = [
+      onLive(LIVE.CREDIT, (data) => {
+        if (!data?.credit || typeof data.credit !== "object") return;
+        setState((s) => (s.user ? { ...s, balances: { ...(s.balances ?? {}), ...Object.fromEntries(Object.entries(data.credit).map(([code, value]) => [code.toUpperCase(), value])) } } : s));
+      }),
+      onLive(LIVE.ACCOUNT_UPDATED, () => loadBalances()),
+      onLive(LIVE.CONNECT, refresh),
+    ];
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      offs.forEach((off) => off());
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [state.status, loadBalances]);
+
+  /** The owner or site admin switched a coin or network: the list follows without a reload. */
+  useEffect(() => onLive(LIVE.CURRENCIES_UPDATED, setCoins), []);
 
   /** Restore from a stored token on first paint. */
   useEffect(() => {

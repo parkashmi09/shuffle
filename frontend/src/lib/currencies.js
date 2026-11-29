@@ -31,6 +31,13 @@ const subscribe = (fn) => {
   return () => listeners.delete(fn);
 };
 
+/** The owner or site admin switched a coin or network (`currenciesUpdated` push): the new list, live. */
+export function setCoins(rows) {
+  if (!Array.isArray(rows)) return;
+  coins = new Map(rows.map((row) => [String(row.code).toUpperCase(), row]));
+  listeners.forEach((fn) => fn());
+}
+
 /** The coin rows by code (null until loaded); re-renders the caller when they arrive. */
 export function useCoins() {
   useEffect(loadCoins, []);

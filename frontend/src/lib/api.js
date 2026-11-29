@@ -14,7 +14,11 @@
  */
 
 /** Same-origin by default: `vite.config.js` proxies `/api` to the gateway, so dev never meets CORS. */
+import { SOCKET_READS, liveRead, markLiveStale, markLiveWritten } from "./liveStore";
+
 const BASE = import.meta.env.VITE_API_BASE || "/api/v1";
+/** The API's origin ("" when same-origin), for an upload path like `/api/v1/...` the backend hands back. */
+export const API_ORIGIN = BASE.replace(/\/api\/v1\/?$/, "");
 
 const ACCESS_KEY = "shuffle.accessToken";
 /**
@@ -135,6 +139,41 @@ export async function refreshAccessToken() {
   return refreshing;
 }
 
+// ── Rate limits: one request where the page asked for several, and a 429 that waits ──
+// As in hash (services/client.js): identical GETs (URL + token) share one flight, the startup reads
+// below are kept a moment, any write clears them, a GET answered 429 is tried again, and the
+// socket's SYNC_STATE answers the reads it carries (lib/liveStore.js).
+
+const SHARED_TTL = [
+  [/^\/admin\/(?:site-config|features|branding)\/public$/, 30000],
+  [/^\/user\/(?:auth\/me|profile|bonus|rakeback|vip)$/, 3000],
+];
+export const ttlFor = (path) => SHARED_TTL.find(([re]) => re.test(path))?.[1] ?? 0;
+
+const shared = new Map(); // key -> { promise, settledAt: number|null, ttl }
+
+/** Each sharer gets its own copy, so one that mutates what it got cannot corrupt another's. */
+const copyOf = (value) => {
+  if (!value || typeof value !== "object") return value;
+  try {
+    return structuredClone(value);
+  } catch {
+    return value;
+  }
+};
+
+/** Drop every shared GET: on any write, and when a push says the site config changed. */
+export function invalidateSharedReads() {
+  shared.clear();
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function retryDelay(res, n) {
+  const header = Number(res.headers.get("retry-after"));
+  if (Number.isFinite(header) && header > 0) return Math.min(header * 1000, 10000);
+  return 1000 * 2 ** n + Math.floor(Math.random() * 250);
+}
+
 // ── The request ──────────────────────────────────────────────────────────
 
 /**
@@ -148,7 +187,43 @@ export async function refreshAccessToken() {
  * @param {boolean}[opts.withMeta] Resolve `{data, meta}` instead of `data` alone.
  * @param {AbortSignal} [opts.signal]
  */
-export async function request(path, { method = "GET", body, query, auth = true, retry = true, withMeta = false, signal } = {}) {
+export async function request(path, opts = {}) {
+  const { method = "GET", body, query, auth = true, withMeta = false, signal } = opts;
+  if (String(method).toUpperCase() !== "GET") {
+    // A write: never shared or retried; every kept read is stale, the socket's state too, and a
+    // state built after it is asked for once it has landed.
+    shared.clear();
+    markLiveStale();
+    return send(path, opts).finally(markLiveWritten);
+  }
+  const token = auth ? tokens.access() : null;
+  const plain = body === undefined && !Object.values(query || {}).some((v) => v !== undefined && v !== null && v !== "");
+  if (plain && SOCKET_READS[path]) {
+    const value = await liveRead(path, token);
+    if (value !== undefined) return withMeta ? { data: copyOf(value), meta: null } : copyOf(value);
+  }
+  if (signal) return send(path, opts); // a caller that may abort must not abort someone else's read
+  const key = `${path}?${new URLSearchParams(query || {})} ${token ?? ""} ${withMeta}`;
+  const hit = shared.get(key);
+  if (hit && (hit.settledAt === null || Date.now() - hit.settledAt < hit.ttl)) return copyOf(await hit.promise);
+  const entry = { promise: null, settledAt: null, ttl: ttlFor(path) };
+  entry.promise = send(path, opts).then(
+    (out) => {
+      if (entry.ttl > 0) entry.settledAt = Date.now();
+      else if (shared.get(key) === entry) shared.delete(key);
+      return out;
+    },
+    (error) => {
+      // A failure is shared with whoever waited on it, then forgotten so the next caller asks again.
+      if (shared.get(key) === entry) shared.delete(key);
+      throw error;
+    },
+  );
+  shared.set(key, entry);
+  return copyOf(await entry.promise);
+}
+
+async function send(path, { method = "GET", body, query, auth = true, retry = true, withMeta = false, signal } = {}) {
   const url = new URL(`${BASE}${path}`, window.location.origin);
   for (const [k, v] of Object.entries(query || {})) {
     if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v);
@@ -162,25 +237,30 @@ export async function request(path, { method = "GET", body, query, auth = true, 
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let res;
-  try {
-    res = await fetch(url, {
-      method,
-      headers,
-      signal,
-      // The refresh cookie must travel when VITE_API_BASE is another origin too.
-      credentials: "include",
-      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-    });
-  } catch (cause) {
-    if (cause?.name === "AbortError") throw cause;
-    throw new NetworkError(cause);
+  for (let n = 0; ; n += 1) {
+    try {
+      res = await fetch(url, {
+        method,
+        headers,
+        signal,
+        // The refresh cookie must travel when VITE_API_BASE is another origin too.
+        credentials: "include",
+        body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+      });
+    } catch (cause) {
+      if (cause?.name === "AbortError") throw cause;
+      throw new NetworkError(cause);
+    }
+    // A GET answered 429 is tried again, up to 3 times; writes never are.
+    if (res.status !== 429 || String(method).toUpperCase() !== "GET" || n >= 3 || signal?.aborted) break;
+    await wait(retryDelay(res, n));
   }
 
   // A 401 on an authenticated call is the expected end of an access token's
   // life. Refresh once and replay; a second 401 is a real refusal.
   if (res.status === 401 && retry && auth && tokens.access()) {
     const fresh = await refreshAccessToken();
-    if (fresh) return request(path, { method, body, query, auth, retry: false, withMeta, signal });
+    if (fresh) return send(path, { method, body, query, auth, retry: false, withMeta, signal });
   }
 
   // 204 carries zero bytes — `JSON.parse('')` throws, so branch on the status
@@ -215,3 +295,10 @@ export const post = (path, body, opts) => request(path, { ...opts, method: "POST
 export const put = (path, body, opts) => request(path, { ...opts, method: "PUT", body });
 export const patch = (path, body, opts) => request(path, { ...opts, method: "PATCH", body });
 export const del = (path, opts) => request(path, { ...opts, method: "DELETE" });
+
+/* Dev-only self-check of which reads are kept (no test runner in this app). */
+if (import.meta.env?.DEV) {
+  console.assert(ttlFor("/admin/features/public") === 30000 && ttlFor("/admin/branding/public") === 30000, "api: site config kept 30 s");
+  console.assert(ttlFor("/user/auth/me") === 3000 && ttlFor("/user/vip") === 3000, "api: account summaries kept 3 s");
+  console.assert(ttlFor("/user/vip/levels") === 0 && ttlFor("/user/wallet/balances") === 0, "api: other reads only shared in flight");
+}

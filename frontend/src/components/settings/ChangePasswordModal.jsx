@@ -3,6 +3,7 @@ import { useState } from "react";
 import { auth as authApi } from "../../lib/endpoints";
 import Modal from "../ui/Modal";
 import { underAgentBase } from "../../lib/agentBase";
+import { useSession } from "../../lib/sessionContext";
 
 /**
  * Settings → Security → Change Password — reference `ChangePasswordModal`.
@@ -13,7 +14,8 @@ import { underAgentBase } from "../../lib/agentBase";
  * it.
  *
  * `POST /user/auth/change-password` takes `{ currentPassword, newPassword }`
- * and signs every other session out, which is what the subheader promises.
+ * and revokes every session, this one included, so a success signs the player out here too
+ * (the button, or closing the dialog), as hash does.
  *
  * `forced`: an agent's player on the password a staff member chose (first sign-in or a reset). Every other call answers 403
  * until it is changed, so closing this signs out (the shell passes logout as `onClose`), and a
@@ -60,6 +62,7 @@ export default function ChangePasswordModal({ onClose, forced = false, onChanged
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(false);
+  const { logout } = useSession();
 
   const submit = async (event) => {
     event.preventDefault();
@@ -83,18 +86,23 @@ export default function ChangePasswordModal({ onClose, forced = false, onChanged
   const ready = current && next && confirm && !pending;
 
   return (
-    <Modal onClose={onClose} label="Change Password">
+    <Modal onClose={done ? logout : onClose} label="Change Password">
       <h3 className="Header_root" id="force-password-title">{forced ? "Set a new password" : "Change Password"}</h3>
       <p className="Subheader_root">
         <span>
           {forced
             ? "Your password was set by your agent. Enter it once more, then choose your own to continue — closing this signs you out."
-            : "Changing your password will sign you out on all other devices"}
+            : "Changing your password signs you out on every device, this one included"}
         </span>
       </p>
 
       {done ? (
-        <p className="VerificationCard_text">Your password has been changed.</p>
+        <div className="ChangePasswordModal_root">
+          <p className="VerificationCard_text">Your password has been changed. Sign in again with the new one.</p>
+          <button type="button" onClick={logout} className="ButtonVariants_root ButtonVariants_buttonHeightMedium ButtonVariants_primary ChangePasswordModal_button">
+            <span className="ButtonVariants_buttonContent">Sign in again</span>
+          </button>
+        </div>
       ) : (
         <form className="ChangePasswordModal_root" onSubmit={submit}>
           <PasswordField label="Current Password*" name="password" placeholder="Enter Your Password" value={current} onChange={setCurrent}>

@@ -217,6 +217,9 @@ function authMessage(error) {
       return "Enter the 6-digit code from your authenticator app.";
     case "AUTH_TWO_FACTOR_INVALID":
       return "The two-factor code is incorrect";
+    case "AUTH_ALREADY_REGISTERED":
+      // Marked on the field it names; the banner only when the server named none.
+      return error.details?.field ? null : "That email, username or mobile number is already registered.";
     case "CONFLICT":
       // The unique constraint names the column it tripped on.
       return error.details?.fields?.includes("email")
@@ -437,7 +440,7 @@ function LoginForm({ onDone, initialNotice = null }) {
           Lost access to your authenticator?
         </button>
       )}
-      {!twoFactor && !agentSite && <OauthButtons />}
+      {!twoFactor && !usernameOnly && <OauthButtons />}
     </div>
   );
 }
@@ -532,6 +535,8 @@ function RegisterForm({ onDone }) {
       onDone();
     } catch (error) {
       if (error instanceof ApiError && error.code === "VALIDATION_ERROR") form.setFieldErrors(error.fieldErrors());
+      // The server names the one field that is taken (`details.field`): mark it there, as hash does.
+      if (error instanceof ApiError && error.code === "AUTH_ALREADY_REGISTERED" && error.details?.field) form.setFieldErrors({ [error.details.field]: error.message });
       setStatus(authMessage(error));
     } finally {
       setBusy(false);

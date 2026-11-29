@@ -379,7 +379,7 @@ export default function WithdrawTab({
     <>
       <RolloverTasks nonce={nonce} />
       {cap?.enabled && cap.remaining != null && (
-        <span className="NoticeMessage_text">Withdrawal cap: {formatAmount(cap.remaining)} {cap.currency} left to withdraw.</span>
+        <span className="NoticeMessage_text">Withdrawal cap: {formatAmount(cap.remaining)} {cap.currency} left to withdraw{Number(cap.wagerToRaise) > 0 && ` — wager ${formatAmount(cap.wagerToRaise)} ${cap.currency} to raise it`}.</span>
       )}
       {daily?.enabled && daily.remaining != null && (
         <span className="NoticeMessage_text">

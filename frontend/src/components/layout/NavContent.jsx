@@ -14,6 +14,7 @@ import { useGate } from "../../lib/gates";
 import { openExternal, useSupportHref } from "../../lib/siteContent";
 import { useSharedSportsTree } from "../../exchange/hooks/exchange/sharedSportsTree";
 import { sportTabsOf } from "../../exchange/pages/Exchange/sportTabs";
+import { SPORT_COLOR_ART } from "../../exchange/components/exchange/sportColorArt";
 
 const casinoLinks = [
   { id: "originals", label: "Originals", icon: "original", href: "/casino/categories/originals" },
@@ -47,6 +48,8 @@ function useLiveSports(enabled) {
         id: `sport-${t.id}`,
         label: t.label,
         icon: SPORT_ICON[t.id] ? `sports/${t.id}` : "all-sports",
+        // As hash: the full-colour sport art where one exists; the mono glyph above otherwise.
+        iconSrc: SPORT_COLOR_ART[t.icon] ?? null,
         href: `/sports?sport=${encodeURIComponent(t.id)}`,
         counter: total ? String(total) : undefined,
       };
@@ -95,6 +98,7 @@ export function NavLink({
   id,
   label,
   icon,
+  iconSrc = null,
   href = "#",
   expanded,
   active,
@@ -113,7 +117,7 @@ export function NavLink({
     return (
       <Trigger expanded={expanded}>
         <div className="NavigationLink_navItem NavigationLink_disabled">
-          <img alt="icon" src={`/icons/${icon}.svg`} />
+          <img alt="icon" src={iconSrc ?? `/icons/${icon}.svg`} />
           {expanded && <span className="NavigationLink_navText">{label}</span>}
         </div>
       </Trigger>
@@ -146,7 +150,7 @@ export function NavLink({
         {...props}
       >
         <div className="NavigationLink_navItem">
-          <img alt="icon" width="16" height="16" src={`/icons/${icon}.svg`} />
+          <img alt="icon" width="16" height="16" src={iconSrc ?? `/icons/${icon}.svg`} />
           {expanded && <span className="NavigationLink_navText">{label}</span>}
           {hasCounter && (
             <span className={cx("Counter_root", counterClass, "NavigationLinkCounter_counter", !expanded && "NavigationLinkCounter_isHidden")}>

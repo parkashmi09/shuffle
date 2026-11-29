@@ -52,7 +52,7 @@ export default function MatchHeader({
 
         <div className="min-w-0 flex-1">
           <p className="flex min-w-0 items-center gap-1.5 text-xs text-tertiary">
-            {sport && <SportIcon sport={sport} className="size-3.5 flex-none [&_svg]:size-full [&_svg]:fill-tertiary" />}
+            {sport && <SportIcon sport={sport} color className="size-4 flex-none [&_svg]:size-full [&_svg]:fill-tertiary" />}
             {competition &&
               (competitionTo ? (
                 <Link to={competitionTo} className="truncate hover:text-secondary">
