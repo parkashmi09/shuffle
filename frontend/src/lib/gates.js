@@ -35,8 +35,8 @@ export const GATES = {
   tips: { feature: "tips" },
   swap: { feature: "swap" },
   raffles: { feature: "raffles", promo: true },
-  spinwheel: { feature: "spin_wheel", promo: true },
-  giftcards: { feature: "gift_cards", promo: true },
+  spinwheel: { feature: "spin_wheel", flag: "wheelspin", promo: true },
+  giftcards: { feature: "gift_cards", flag: "giftcards", promo: true },
   bonuscentre: { feature: "bonus_centre", flag: "bonus", promo: true },
   // The caller's GIS free spins on the lobby; a promotion, so never for an agent's player.
   freespins: { flag: "casino", promo: true },
