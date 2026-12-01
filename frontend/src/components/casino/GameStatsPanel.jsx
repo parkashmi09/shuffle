@@ -7,6 +7,7 @@ import { promotionHref } from "../../lib/promotions";
 import { useApi } from "../../lib/useResource";
 import { useSession } from "../../lib/sessionContext";
 import { useGate } from "../../lib/gates";
+import { useSiteVersion } from "../../lib/siteLive";
 import { formatAmount } from "../../lib/adapters";
 
 /**
@@ -135,10 +136,11 @@ export default function GameStatsPanel({ game }) {
   const [statsOpen, setStatsOpen] = useState(true);
   const [promosOpen, setPromosOpen] = useState(false);
   const promotionsOn = useGate()("promotions");
+  const promoVersion = useSiteVersion("promotions");
 
   // The list carries no `qualifyingGames`, so each live promotion's detail is read — only once opened.
   const promos = useApi(
-    `game-promos:${game.uuid}`,
+    `game-promos:${game.uuid}:${promoVersion}`,
     async () => {
       const list = await site.promotions({ limit: 100 });
       const live = (list?.data ?? []).filter((p) => p.promoStatus !== "ended");

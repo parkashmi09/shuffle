@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { cx } from "../lib/carousel";
 import { navigate } from "../lib/router";
 import { site } from "../lib/endpoints";
+import { useSiteVersion } from "../lib/siteLive";
 import { matchesPromotionTab, promotionListQuery, promotionToTile } from "../lib/promotions";
 
 const TABS = [
@@ -87,19 +88,22 @@ export default function PromotionsPage() {
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState([]);
   const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(true);
+  // The list on screen, so a live re-read of the same one never flashes "loading".
+  const [loadedFor, setLoadedFor] = useState(null);
+  const listKey = `${tab}:${page}`;
+  const loading = loadedFor !== listKey;
+  const promoVersion = useSiteVersion("promotions");
   const [error, setError] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      setLoading(true);
-      setError(null);
       try {
         const { data, meta } = await site.promotions(promotionListQuery(tab, page, PER_PAGE));
         if (cancelled) return;
         const list = (Array.isArray(data) ? data : []).filter((p) => matchesPromotionTab(promotionToTile(p), tab));
         setRows(list);
+        setError(null);
         setTotalPages(meta?.pagination?.totalPages ?? 1);
       } catch (e) {
         if (!cancelled) {
@@ -107,13 +111,13 @@ export default function PromotionsPage() {
           setError(e?.message || "Could not load promotions.");
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoadedFor(listKey);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [tab, page]);
+  }, [tab, page, listKey, promoVersion]);
 
   const tiles = useMemo(() => rows.map(promotionToTile), [rows]);
   const featured = page === 1 ? tiles.find((t) => t.featured) || tiles[0] : null;

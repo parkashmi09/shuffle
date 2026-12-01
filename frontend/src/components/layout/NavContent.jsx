@@ -11,6 +11,7 @@ import { site } from "../../lib/endpoints";
 import { useCategoryOn } from "../../lib/catalogue";
 import { useSession } from "../../lib/sessionContext";
 import { useGate } from "../../lib/gates";
+import { useSiteVersion } from "../../lib/siteLive";
 import { openExternal, useSupportHref } from "../../lib/siteContent";
 import { useSharedSportsTree } from "../../exchange/hooks/exchange/sharedSportsTree";
 import { sportTabsOf } from "../../exchange/pages/Exchange/sportTabs";
@@ -227,6 +228,7 @@ export default function NavContent({ expanded, active, onSelect, mobile = false,
   /** The admin's sidebar promotions — `[]` until answered and on a failed read; nothing invented. */
   const [sidebarPromos, setSidebarPromos] = useState(null);
 
+  const promoVersion = useSiteVersion("promotions");
   const promosOn = on.ready && on("promotions");
   useEffect(() => {
     if (!promosOn) return undefined;
@@ -243,7 +245,7 @@ export default function NavContent({ expanded, active, onSelect, mobile = false,
     return () => {
       cancelled = true;
     };
-  }, [promosOn]);
+  }, [promosOn, promoVersion]);
 
   const promoLinks = sidebarPromos ?? [];
   // A category the admin switched off (its flag, or `active: false` on `/casino/games/categories`) leaves the rail; URLs stay as they are.

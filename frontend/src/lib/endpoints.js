@@ -385,7 +385,7 @@ export const site = {
   blogs: (query) => get("/admin/blogs", { query, auth: false, withMeta: true }),
   blogBySlug: (slug) => get(`/admin/blogs/slug/${slug}`, { auth: false }),
   promotions: (query) => get("/admin/promotions", { query, auth: false, withMeta: true }),
-  promotionSidebar: once(() => get("/admin/promotions/sidebar", { auth: false })),
+  promotionSidebar: () => get("/admin/promotions/sidebar", { auth: false }),
   promotionBySlug: (segment, slug) => get(`/admin/promotions/slug/${segment}/${slug}`, { auth: false }),
 };
 

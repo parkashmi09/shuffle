@@ -6,6 +6,7 @@ import ArticleBody, { QualifyingGames } from "../components/content/ArticleBody"
 import PromotionSportEvents from "../components/content/PromotionSportEvents";
 import PromotionTermsAccordion from "../components/content/PromotionTermsAccordion";
 import { site } from "../lib/endpoints";
+import { useSiteVersion } from "../lib/siteLive";
 import { normalizeBlogHtml } from "../lib/blogContent";
 import {
   fetchLivePromotionBoard,
@@ -19,9 +20,13 @@ export default function PromotionArticlePage({ path }) {
   const [post, setPost] = useState(null);
   const [board, setBoard] = useState(null);
   const [fetchError, setError] = useState(null);
-  const [fetching, setLoading] = useState(true);
+  // The article on screen, so a live re-read of the same one never flashes "Loading".
+  const [loadedFor, setLoadedFor] = useState(null);
+  const promoVersion = useSiteVersion("promotions");
   const segment = parsed?.segment;
   const slug = parsed?.slug;
+  const articleKey = `${segment}/${slug}`;
+  const fetching = loadedFor !== articleKey;
   // An unparseable path is known at render time — no request, no state to set.
   const error = parsed ? fetchError : "Promotion not found.";
   const loading = parsed ? fetching : false;
@@ -32,12 +37,11 @@ export default function PromotionArticlePage({ path }) {
     if (!segment) return undefined;
     let cancelled = false;
     (async () => {
-      setLoading(true);
-      setError(null);
       try {
         const data = await site.promotionBySlug(segment, slug);
         if (cancelled) return;
         setPost(data);
+        setError(null);
         const resolved = data.leaderboard ? await fetchLivePromotionBoard(data.leaderboard) : null;
         if (!cancelled) setBoard(resolved);
       } catch (e) {
@@ -47,13 +51,13 @@ export default function PromotionArticlePage({ path }) {
           setError(e?.message || "Could not load this promotion.");
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoadedFor(articleKey);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [segment, slug]);
+  }, [segment, slug, articleKey, promoVersion]);
 
   const tile = useMemo(() => (post ? promotionToTile(post) : null), [post]);
   const bodyHtml = useMemo(() => {

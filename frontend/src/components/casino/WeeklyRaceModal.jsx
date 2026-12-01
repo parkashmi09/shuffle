@@ -4,6 +4,7 @@ import { navigate } from "../../lib/router";
 import { race as raceApi, site } from "../../lib/endpoints";
 import { promotionHref } from "../../lib/promotions";
 import { useGate } from "../../lib/gates";
+import { useSiteVersion } from "../../lib/siteLive";
 import { useApi } from "../../lib/useResource";
 import { formatAmount } from "../../lib/adapters";
 import { currencyIcon } from "../../lib/currencies";
@@ -110,7 +111,8 @@ export default function WeeklyRaceModal({ onClose }) {
     }
   };
   // The admin's own race promotion; without one there is no article to learn more from.
-  const { data: promos } = useApi("race:promotion", () => site.promotions({ page: 1, limit: 50 }), { enabled: on.ready && on("promotions") });
+  const promoVersion = useSiteVersion("promotions");
+  const { data: promos } = useApi(`race:promotion:${promoVersion}`, () => site.promotions({ page: 1, limit: 50 }), { enabled: on.ready && on("promotions") });
   const racePromo = (Array.isArray(promos?.data) ? promos.data : []).find((p) => p.slug && /race/i.test(`${p.slug} ${p.title}`));
   const learnMore = racePromo ? promotionHref(racePromo.segment, racePromo.slug) : null;
   return (

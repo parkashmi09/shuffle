@@ -31,7 +31,7 @@ import { agentPlayerCaps, underAgentBase } from "./agentBase";
  * localStorage so a reload is gated before `/auth/me` answers.
  */
 
-const versions = { features: 0, flags: 0, branding: 0, content: 0, caps: 0, kyc: 0, affiliate: 0, notifications: 0, vip: 0 };
+const versions = { features: 0, flags: 0, branding: 0, content: 0, caps: 0, kyc: 0, affiliate: 0, notifications: 0, vip: 0, promotions: 0 };
 const listeners = new Set();
 const resets = { features: [], flags: [], branding: [], content: [] };
 
@@ -196,6 +196,7 @@ export function startSiteLive() {
     if (!Array.isArray(scopes)) return;
     if (scopes.includes("admin:branding")) (invalidateSharedReads(), bump("branding"));
     if (scopes.includes("admin:site-content")) bump("content");
+    if (scopes.includes("admin:promotions")) bump("promotions");
   });
   // An admin's KYC review (`{ notification: { kind: "kyc_approved" | "kyc_rejected" } }`) re-reads every KYC gate.
   // `affiliate_reward` / `affiliate_commission` re-read the affiliate dashboard; `vip_rank_up` claims the reward (useVipRankUps).
