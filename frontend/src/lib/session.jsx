@@ -8,6 +8,7 @@ import {
   site as siteApi,
   wallet as walletApi,
 } from "./endpoints";
+import { markLiveWritten } from "./liveStore";
 import { LIVE, onLive, rebindSiteLive, setPlayerCapabilities } from "./siteLive";
 import { setCoins } from "./currencies";
 import { agentPlayerCaps } from "./agentBase";
@@ -214,6 +215,11 @@ export function SessionProvider({ children }) {
         setState((s) => (s.user ? { ...s, balances: { ...(s.balances ?? {}), ...Object.fromEntries(Object.entries(data.credit).map(([code, value]) => [code.toUpperCase(), value])) } } : s));
       }),
       onLive(LIVE.ACCOUNT_UPDATED, () => loadBalances()),
+      // A coin switched on or off changes what the wallet answers: a state from before it must not.
+      onLive(LIVE.CURRENCIES_UPDATED, () => {
+        markLiveWritten();
+        loadBalances();
+      }),
       onLive(LIVE.CONNECT, refresh),
     ];
     document.addEventListener("visibilitychange", refresh);
