@@ -12,6 +12,7 @@ import { useSiteFeatures } from "../../lib/useSiteFeatures";
 import { useSession } from "../../lib/sessionContext";
 import WalletSelect from "./CurrencySelect";
 import QrCode from "./QrCode";
+import DepositOfferLink from "../rewards/DepositOfferLink";
 
 const usd = (v) => Number(v || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -151,6 +152,18 @@ function CryptoDeposit({ coin, currencySelect }) {
   );
 }
 
+/** The operator's payment QR — behind the token, so it is fetched as a blob; nothing if it cannot be read. */
+function BankQr({ coin, id }) {
+  const { data: src } = useApi(`wallet:bank-qr:${coin}:${id}`, () => funding.bankQr(coin, id).then((blob) => URL.createObjectURL(blob)));
+  useEffect(() => () => { if (src) URL.revokeObjectURL(src); }, [src]);
+  if (!src) return null;
+  return (
+    <div className="QrCodeSection_QRCodeWrapper">
+      <img alt="Payment QR code" height="174" src={src} style={{ objectFit: "contain" }} width="174" />
+    </div>
+  );
+}
+
 /** Fiat: the operator's bank details, then a claim with the transfer reference. */
 function FiatDeposit({ coin }) {
   const { data: accounts, loading } = useApi(`wallet:bank:${coin}`, () => funding.bankDetails(coin));
@@ -216,6 +229,7 @@ function FiatDeposit({ coin }) {
         <CopyField label="Account number" value={account.accountNumber} />
         {account.ifscCode && <CopyField label="IFSC" value={account.ifscCode} />}
         {account.upiId && <CopyField label="UPI id" value={account.upiId} />}
+        {account.hasQrImage && <BankQr key={account.id} coin={coin} id={account.id} />}
         <Warning>
           Transfer from an account in your own name, then enter the amount and the bank
           reference below. Deposits from a third party cannot be credited.
@@ -372,6 +386,7 @@ export default function DepositTab({
   hideZeroBalances = false,
   hideBalance = false,
   onDepositHistory,
+  onOpenOffer,
 }) {
   /* Which funding rails this site offers. `both` is the default and leaves
      the list exactly as it was — see `optionsForRoutes`. */
@@ -436,6 +451,7 @@ export default function DepositTab({
 
   return (
     <form className="Deposit_form" id="deposit-form" onSubmit={(e) => e.preventDefault()}>
+      <DepositOfferLink eligibleOnly onOpen={onOpenOffer} />
       {isFiat(coin) ? (
         <>
           <div className="CurrencyNetworkSelectOptionsWrapper_root">{currencySelect}</div>

@@ -185,6 +185,7 @@ function retryDelay(res, n) {
  * @param {boolean}[opts.auth]    Send the bearer token (default true when one is held).
  * @param {boolean}[opts.retry]   Refresh once and replay on a 401 (default true).
  * @param {boolean}[opts.withMeta] Resolve `{data, meta}` instead of `data` alone.
+ * @param {boolean}[opts.blob]     Resolve the raw body as a Blob (an image behind the token).
  * @param {AbortSignal} [opts.signal]
  */
 export async function request(path, opts = {}) {
@@ -223,7 +224,7 @@ export async function request(path, opts = {}) {
   return copyOf(await entry.promise);
 }
 
-async function send(path, { method = "GET", body, query, auth = true, retry = true, withMeta = false, signal } = {}) {
+async function send(path, { method = "GET", body, query, auth = true, retry = true, withMeta = false, blob = false, signal } = {}) {
   const url = new URL(`${BASE}${path}`, window.location.origin);
   for (const [k, v] of Object.entries(query || {})) {
     if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v);
@@ -260,8 +261,10 @@ async function send(path, { method = "GET", body, query, auth = true, retry = tr
   // life. Refresh once and replay; a second 401 is a real refusal.
   if (res.status === 401 && retry && auth && tokens.access()) {
     const fresh = await refreshAccessToken();
-    if (fresh) return send(path, { method, body, query, auth, retry: false, withMeta, signal });
+    if (fresh) return send(path, { method, body, query, auth, retry: false, withMeta, blob, signal });
   }
+
+  if (blob && res.ok) return res.blob();
 
   // 204 carries zero bytes — `JSON.parse('')` throws, so branch on the status
   // before touching the body (API-ROUTES §4).

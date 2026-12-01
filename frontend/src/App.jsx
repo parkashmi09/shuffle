@@ -16,6 +16,7 @@ import SportsPage from "./pages/SportsPage";
 import ChallengesPage from "./pages/ChallengesPage";
 import PromotionsPage from "./pages/PromotionsPage";
 import PromotionArticlePage from "./pages/PromotionArticlePage";
+import DepositOfferPage from "./pages/DepositOfferPage";
 import TransactionsPage from "./pages/TransactionsPage";
 import SettingsPage from "./pages/SettingsPage";
 import ShuffleWisePage from "./pages/ShuffleWisePage";
@@ -35,6 +36,7 @@ const pages = {
   "/affiliate": AffiliatePage,
   "/challenges": ChallengesPage,
   "/promotions": PromotionsPage,
+  "/deposit-offer": DepositOfferPage,
   // The reset email's link and Google's return: the lobby, with AppShell's auth modal / exchange over it.
   "/reset-password": CasinoHome,
   "/login/google": CasinoHome,
@@ -165,6 +167,7 @@ const ROUTE_GATES = [
   [/^\/affiliate(\/|$)/, "affiliate"],
   [/^\/challenges$/, "challenges"],
   [/^\/(sports\/)?promotions(\/|$)/, "promotions"],
+  [/^\/deposit-offer$/, "bonus"],
   [/^\/sports(\/|$)/, "sports"],
   [/^\/casino\//, "casino"],
 ];

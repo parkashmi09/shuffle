@@ -10,6 +10,7 @@ import { enrichReferredMembers, sumAmounts, totalReferredWager } from "../lib/af
 import { formatCommissionPercent, usePublicSiteConfig } from "../lib/usePublicSiteConfig";
 import { buildReferralLink } from "../lib/referralCapture";
 import { campaignDisplayName, listAffiliateCampaigns } from "../lib/affiliateCampaigns";
+import PlayerLink from "../components/profile/PlayerLink";
 import CreateCampaignModal from "../components/affiliate/CreateCampaignModal";
 import { HtmlPage } from "./StaticPage";
 import { useSiteContent } from "../lib/siteContent";
@@ -155,7 +156,7 @@ function ReferredUsers({ members, fiat }) {
             <tbody>
               {members.map((m) => (
                 <tr key={m.name}>
-                  <td>{m.name}</td>
+                  <td><PlayerLink id={m.id} name={m.name} /></td>
                   <td>{m.joinedAt ? new Date(m.joinedAt).toLocaleDateString() : "—"}</td>
                   <td className="ReferredUsers_row">{m.campaign || "—"}</td>
                   <td className="ReferredUsers_row ReferredUsers_amount">

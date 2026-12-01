@@ -8,6 +8,7 @@ import { betHistory, funding, history, sportsBets, tips, wallet } from "../lib/e
 import { useGate } from "../lib/gates";
 import { sections } from "../data/catalog";
 import WalletSelect, { CoinIcon } from "../components/wallet/CurrencySelect";
+import PlayerLink from "../components/profile/PlayerLink";
 import TableSkeleton from "../components/ui/TableSkeleton";
 import { Pagination } from "./PromotionsPage";
 
@@ -380,7 +381,7 @@ const SOURCES = {
     key: (row) => row.id,
     cells: (row) => [
       row.direction === "sent" ? "Tip sent" : "Tip received",
-      row.counterparty?.name || "—",
+      row.counterparty ? <PlayerLink id={row.counterparty.id} name={row.counterparty.name} /> : "—",
       shortDate(row.createdAt),
       <Money amount={row.amount} coin={row.currency} />,
     ],

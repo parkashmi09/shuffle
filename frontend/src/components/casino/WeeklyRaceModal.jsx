@@ -12,6 +12,7 @@ import { useSession } from "../../lib/sessionContext";
 import { alertFromError, alertSuccess } from "../../lib/alerts";
 import Modal from "../ui/Modal";
 import Countdown from "../ui/Countdown";
+import PlayerLink from "../profile/PlayerLink";
 
 /**
  * "$100,000 Weekly Race" dialog — reference `RaceInfoModal`, opened from the
@@ -37,9 +38,25 @@ function Field({ label, icon, value, placeholder }) {
   );
 }
 
+/** Every paid rank of the last settled race — `GET /user/race/:type/last`. */
+function LastRaceWinners({ type }) {
+  const { data, loading, error } = useApi(`race:last:${type}`, () => raceApi.last(type));
+  if (loading) return <span className="MiniList_meta">Loading…</span>;
+  if (error) return <span className="MiniList_meta" role="alert">{error.message || "Could not load the winners."}</span>;
+  return (data?.leaderboard ?? []).map((w) => (
+    <div key={w.rank} className="MiniList_row">
+      <span>#{w.rank} <PlayerLink id={w.userId} name={w.name} /></span>
+      <span className="MiniList_meta">{formatAmount(w.payout)} {data.payoutCurrency}</span>
+    </div>
+  ));
+}
+
 /** The History tab: each settled race's pool, podium and the caller's own place. */
 function RaceHistory({ races, loading, error }) {
   const list = Array.isArray(races) ? races : [];
+  // Race id whose full winners list is open; the backend lists every rank of each type's latest race only.
+  const [open, setOpen] = useState(null);
+  const latest = new Set(Object.keys(RACE_LABEL).map((t) => list.find((r) => r.type === t)?.raceId));
   if (loading) return <p className="RaceInfoModal_text">Loading…</p>;
   if (error) return <p className="RaceInfoModal_text" role="alert">{error.message || "Could not load past races."}</p>;
   if (!list.length) return <p className="RaceInfoModal_text">No finished races yet.</p>;
@@ -55,12 +72,17 @@ function RaceHistory({ races, loading, error }) {
             <span>Prize pool</span>
             <span>{formatAmount(r.prizePool)} {r.currency}</span>
           </div>
-          {(r.winners || []).map((w) => (
+          {open === r.raceId ? <LastRaceWinners type={r.type} /> : (r.winners || []).map((w) => (
             <div key={`${w.rank}-${w.name}`} className="MiniList_row">
-              <span>#{w.rank} {w.name || "Hidden"}</span>
+              <span>#{w.rank} <PlayerLink name={w.name} /></span>
               <span className="MiniList_meta">{formatAmount(w.amount)} {w.currency}</span>
             </div>
           ))}
+          {latest.has(r.raceId) && r.winners?.length > 0 && (
+            <button type="button" className="MiniList_option" aria-expanded={open === r.raceId} onClick={() => setOpen(open === r.raceId ? null : r.raceId)}>
+              {open === r.raceId ? "Show less" : "Show all winners"}
+            </button>
+          )}
           {r.me && (
             <div className="MiniList_row">
               <span><strong>You · #{r.me.rank}</strong></span>

@@ -109,6 +109,7 @@ export default function WalletModal({ onClose }) {
     fiatView,
     hideZeroBalances,
     hideBalance,
+    onOpenOffer: () => openHistory("/deposit-offer"),
     onDepositHistory: () => openHistory("/transactions"),
     onWithdrawalHistory: () => openHistory("/transactions/withdrawals"),
   };

@@ -106,6 +106,63 @@ const payoutError = (err) => {
 const accountLabel = (a) =>
   a.method === "upi" ? `UPI · ${a.upiId}` : `${a.bankName || "Bank"} · ${a.accountNumberMasked || ""} · ${a.ifscCode || ""}`;
 
+/** Set default / remove for the saved payout accounts; removing asks once more on the same button. */
+function ManageAccounts({ accounts, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(null);
+  const [error, setError] = useState(null);
+  const run = async (call) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await call();
+    } catch (err) {
+      setError(err?.message || "Could not update your payout accounts.");
+    } finally {
+      // Re-read on a failure too: a 404 means the account is already gone.
+      setBusy(false);
+      setConfirming(null);
+      onChanged();
+    }
+  };
+  return (
+    <details className="MiniList_root">
+      <summary className="MiniList_option">Manage payout accounts</summary>
+      {accounts.map((a) => (
+        <div key={a.id} className="MiniList_row PayoutAccounts_row">
+          <span>{accountLabel(a)}</span>
+          <div className="PayoutAccounts_actions">
+            {a.isDefault ? (
+              <span className="MiniList_meta">Default</span>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={`Set ${accountLabel(a)} as default`}
+                onClick={() => run(() => funding.setDefaultBankAccount(a.id))}
+                className="ButtonVariants_root ButtonVariants_buttonHeightSmall ButtonVariants_secondary"
+              >
+                <span className="ButtonVariants_buttonContent">Set default</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={`${confirming === a.id ? "Confirm removing" : "Remove"} ${accountLabel(a)}`}
+              onClick={() => (confirming === a.id ? run(() => funding.removeBankAccount(a.id)) : setConfirming(a.id))}
+              onBlur={() => setConfirming(null)}
+              className="ButtonVariants_root ButtonVariants_buttonHeightSmall ButtonVariants_secondary"
+            >
+              <span className="ButtonVariants_buttonContent">{confirming === a.id ? "Confirm" : "Remove"}</span>
+            </button>
+          </div>
+        </div>
+      ))}
+      {error && <span role="alert" style={{ color: "var(--color-warning)" }}>{error}</span>}
+    </details>
+  );
+}
+
 /** The crypto payout form — `SUBMIT_NEW_WITHDRAWL` over the user socket; the backend asks for the password. */
 function CryptoWithdraw({ coin, available, form, set, setPercent, hideBalance = false, onDone, gate, gateBlocked, forfeitBonus, onRefusal }) {
   const options = useNetworkOptions(coin);
@@ -573,6 +630,7 @@ export default function WithdrawTab({
                   onChange={setAccountChoice}
                 />
               )}
+              {!autoRail && saved.length > 0 && <ManageAccounts accounts={saved} onChanged={() => setNonce((n) => n + 1)} />}
               {!autoRail && !account && field("wd-holder", "Account holder name*", "accountHolderName", "As it appears on the account")}
               {autoRail || account ? null : coin === "INR"
                 ? (

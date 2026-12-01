@@ -9,6 +9,7 @@ import LogoutModal from "../auth/LogoutModal";
 import ChangePasswordModal from "../settings/ChangePasswordModal";
 import RequirePhoneModal from "../auth/RequirePhoneModal";
 import ChatButtons from "./ChatButtons";
+import PlayerProfileModal from "../profile/PlayerProfileModal";
 import WeeklyRaceModal from "../casino/WeeklyRaceModal";
 import WalletModal from "../wallet/WalletModal";
 import VaultModal from "../wallet/VaultModal";
@@ -121,7 +122,7 @@ function Shell({ children }) {
   // The category chips append `?sport=...`, which is not a rail destination, so the
   // lookup keeps the section only.
   const sectionParam = new URLSearchParams(search).get("section");
-  const nav = navIdForPath(sectionParam ? `${path}?section=${sectionParam}` : path) || navIdForPath(path) || (/^\/(sports\/)?promotions\//.test(path) ? "promotions" : /^\/shuffle-wise\//.test(path) ? "shuffle-wise" : /^\/affiliate\//.test(path) ? "affiliate" : /^\/casino\/providers\//.test(path) ? "providers" : navState) || "home";
+  const nav = navIdForPath(sectionParam ? `${path}?section=${sectionParam}` : path) || navIdForPath(path) || (/^\/((sports\/)?promotions\/|deposit-offer$)/.test(path) ? "promotions" : /^\/shuffle-wise\//.test(path) ? "shuffle-wise" : /^\/affiliate\//.test(path) ? "affiliate" : /^\/casino\/providers\//.test(path) ? "providers" : navState) || "home";
   // The reference trims the rail to the site-wide links on non-casino routes and clears the product tab.
   // Site-wide (non-casino) routes: VIP, blog, affiliate and the account
   // pages (transactions, settings, Shuffle Wise); the sportsbook gets its own rail.
@@ -138,6 +139,7 @@ function Shell({ children }) {
   const [redeemCodeOpen, setRedeemCodeOpen] = useState(false);
   const [rewardModal, setRewardModal] = useState(null); // null | "raffle" | "spin"
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [profileId, setProfileId] = useState(null); // another player's public profile
   /**
    * The right rail. Both panels stay mounted so their close animates as well as
    * their open; these flags only move one in and out of the layout.
@@ -229,6 +231,7 @@ function Shell({ children }) {
     };
     /** Signed out too: the panel's own pitch is what asks for an account. */
     const onVip = () => setRightRail((current) => (current === "vip" ? null : "vip"));
+    const onProfile = (e) => setProfileId(e.detail);
     const onLogout = () => { if (signedIn) setLogoutOpen(true); };
     window.addEventListener("shuffle:auth", onAuth);
     window.addEventListener("shuffle:weekly-race", onRace);
@@ -240,6 +243,7 @@ function Shell({ children }) {
     window.addEventListener("shuffle:notifications", onNotifications);
     window.addEventListener("shuffle:vip", onVip);
     window.addEventListener("shuffle:logout", onLogout);
+    window.addEventListener("shuffle:profile", onProfile);
     return () => {
       window.removeEventListener("shuffle:auth", onAuth);
       window.removeEventListener("shuffle:weekly-race", onRace);
@@ -251,6 +255,7 @@ function Shell({ children }) {
       window.removeEventListener("shuffle:notifications", onNotifications);
       window.removeEventListener("shuffle:vip", onVip);
       window.removeEventListener("shuffle:logout", onLogout);
+      window.removeEventListener("shuffle:profile", onProfile);
     };
   }, [signedIn]);
 
@@ -386,6 +391,7 @@ function Shell({ children }) {
           over a signed-in page. */}
       {auth !== null && (!signedIn || (auth === "reset" && !underAgentBase())) && <AuthModal tab={auth} resetToken={resetToken} onTabChange={setAuth} onClose={() => { setAuth(null); clearModalParams(); }} />}
       {raceOpen && <WeeklyRaceModal onClose={() => setRaceOpen(false)} />}
+      {profileId && <PlayerProfileModal key={profileId} userId={profileId} onClose={() => setProfileId(null)} />}
       {walletOpen && signedIn && walletOn && <WalletModal onClose={closeWallet} />}
       {vaultOpen && signedIn && <VaultModal onClose={closeVault} />}
       {redeemCodeOpen && signedIn && (gate("bonus") || gate("giftcards")) && <RedeemCodeModal onClose={() => setRedeemCodeOpen(false)} />}

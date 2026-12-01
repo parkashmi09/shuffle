@@ -824,3 +824,8 @@ ul.WalletSelect_portal .CurrencySelect_wrapper {
 .MiniList_option:hover {
   color: var(--color-white);
 }
+
+/* Saved payout accounts: the two actions drop under a long account label on a phone. */
+.PayoutAccounts_row { flex-wrap: wrap; }
+.PayoutAccounts_actions { display: flex; align-items: center; gap: var(--spacing-sm4); }
+.PayoutAccounts_actions > button { width: auto; }

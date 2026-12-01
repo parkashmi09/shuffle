@@ -54,6 +54,12 @@ export const profile = {
   get: () => get("/user/profile"),
   /** Lifetime play: `{ bets, wins, winRate, wagered: { usd, byCurrency } }`. */
   stats: () => get("/user/profile/stats"),
+  /** `{ currency, totalWager, totalDeposit, required, wagered, remaining, progress (% | null), unrated[] }` in `currency`. Refused for an agent's player. */
+  turnover: (currency) => get("/user/profile/turnover", { query: { currency } }),
+  /** Another player, public: `{ userId, username | null, usernameHidden, avatar, joinedAt, level, card, levelName, badgeUrl, statisticsHidden, bets | null, wins | null }`. */
+  publicOf: (userId) => get(`/user/profile/${userId}/public`, { auth: false }),
+  /** Their unlocked medals, public: `{ medalCount, medals: [{ key, title, unlockedAt, holders }] }`. */
+  medalsOf: (userId) => get(`/user/profile/${userId}/medals`, { auth: false }),
   update: (body) => put("/user/profile", body),
   /** Add the mobile number while the account has none; answers the profile. 409 `PROFILE_PHONE_TAKEN` / `PROFILE_PHONE_ALREADY_SET`. */
   setPhone: (phone) => put("/user/profile/phone", { phone }),
@@ -252,11 +258,19 @@ export const bonus = {
   overview: () => get("/user/bonus"),
   /** `type` is `daily` | `weekly` | `monthly`. */
   claim: (type) => post(`/user/bonus/claim/${type}`),
+  /**
+   * The deposit bonus the admin runs, public (a token adds the caller's standing): `{ enabled, eligible, currency,
+   * tiers: [{ minDeposit, percent, maxBonus }], wagerMultiplier, expiryDays, wageringLock, claimed, cooldown,
+   * program: { mode: first | monthly, unlockMode, schedule, usedThisMonth } }`.
+   */
+  depositOffer: () => get("/user/bonus/first-deposit"),
 };
 
 /** Locked deposit bonus: `{ active: [{ id, unlockMode: "gradual" | "rollover", amount, currency, claimable, locked, remaining, progress }] }`. */
 export const bonusBalance = {
   get: () => get("/user/bonus-balance"),
+  /** Public: `{ types: { slots, originals, live, sports }, providers: [{ name, percent }], games: [{ ref, name, provider, image, percent }], minSportsOdds }`. */
+  contribution: () => get("/user/bonus-balance/contribution", { auth: false }),
   /** Moves what the gradual bonuses have unlocked to cash: `{ claimed: [{ bonusId, amount, currency }] }`. */
   claim: () => post("/user/bonus-balance/claim"),
 };
@@ -339,6 +353,8 @@ export const race = {
   rewards: (query) => get("/user/race/rewards", { query }),
   /** Pays one prize into the wallet; the route takes no body. */
   claim: (rewardId) => post(`/user/race/rewards/${rewardId}/claim`),
+  /** The last settled race with every paid rank: `{ raceId, endsAt, payoutCurrency, leaderboard: [{ rank, userId | null, name, payout }] }`. */
+  last: (type) => get(`/user/race/${type}/last`, { auth: false }),
   /** Settled races, newest first: `[{ raceId, type, endsAt, currency, prizePool, winners: [{ rank, name, amount, currency }], me }]`. */
   history: (query) => get("/user/race/history", { query }),
 };
@@ -554,6 +570,9 @@ export const funding = {
   /** Where to send a fiat transfer — bank name, account, IFSC, UPI. */
   bankDetails: (coinType) => get(`/user/bank-details/${coinType}`),
 
+  /** One destination's QR image (PNG bytes behind the token), while its row says `hasQrImage`. */
+  bankQr: (coinType, id) => get(`/user/bank-details/${coinType}/${id}/qr`, { blob: true }),
+
   fiatDeposits: (query) => get("/user/deposits/fiat", { query }),
   createFiatDeposit: (body) => post("/user/deposits/fiat", body),
 
@@ -569,6 +588,10 @@ export const funding = {
   bankAccounts: () => get("/user/bank-accounts"),
   /** `{ method: "upi", accountHolderName, upiId }` or `{ method: "bank", accountHolderName, bankName?, accountNumber, ifscCode }`. */
   addBankAccount: (body) => post("/user/bank-accounts", body),
+
+  /** Both answer the new list; deleting the default makes the newest remaining one the default. */
+  removeBankAccount: (id) => del(`/user/bank-accounts/${id}`),
+  setDefaultBankAccount: (id) => put(`/user/bank-accounts/${id}/default`),
 
   fiatWithdrawals: (query) => get("/user/withdrawals/fiat", { query }),
   createFiatWithdrawal: (body) => post("/user/withdrawals/fiat", body),

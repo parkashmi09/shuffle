@@ -137,3 +137,17 @@
 .JackpotTicker_item strong {
   color: var(--color-white);
 }
+
+/* Wagering contribution table. */
+.BonusContribution_grid { grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); align-items: start; }
+
+.BonusContribution_game {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm4);
+  min-width: 0;
+  color: inherit;
+}
+
+.BonusContribution_image { flex: none; border-radius: var(--radius-md); object-fit: cover; }
+.BonusContribution_provider { text-transform: capitalize; }

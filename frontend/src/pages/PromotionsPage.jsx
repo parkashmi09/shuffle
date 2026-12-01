@@ -3,6 +3,7 @@ import { cx } from "../lib/carousel";
 import { navigate } from "../lib/router";
 import { site } from "../lib/endpoints";
 import { useSiteVersion } from "../lib/siteLive";
+import DepositOfferLink from "../components/rewards/DepositOfferLink";
 import { matchesPromotionTab, promotionListQuery, promotionToTile } from "../lib/promotions";
 
 const TABS = [
@@ -138,6 +139,7 @@ export default function PromotionsPage() {
     <div>
       <section className="LayoutContainer_root LayoutContainer_mobile-top-lg1 LayoutContainer_tablet-top-lg2 LayoutContainer_column">
         <h1 className="Heading_root Heading_h1 PromotionList_heading">promotions</h1>
+        <DepositOfferLink />
         <div className="Tab_root PromotionList_tab">
           <div className="Tab_tabsContainer" role="tablist">
             {TABS.map((t) => (

@@ -1,5 +1,6 @@
 import { navigate } from "../../lib/router";
 import { useBranding } from "../../lib/siteContent";
+import { openProfile } from "../../lib/playerProfile";
 
 const CIRCUMFERENCE = 2 * Math.PI * 28;
 
@@ -41,7 +42,7 @@ export function UserCell({ user }) {
     );
   }
   return (
-    <button className="ButtonVariants_root ButtonVariants_buttonHeightAuto ButtonVariants_link ButtonVariants_hasIcon UserCell_userCell" type="button">
+    <button className="ButtonVariants_root ButtonVariants_buttonHeightAuto ButtonVariants_link ButtonVariants_hasIcon UserCell_userCell" type="button" title={user.id == null ? undefined : "View profile"} onClick={user.id == null ? undefined : () => openProfile(user.id)}>
       <span className="ButtonVariants_buttonContent UserCell_userCellBackground">
         <span className="ButtonIcon_root">
           <span className="VipBadge_root">

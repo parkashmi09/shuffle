@@ -28,7 +28,7 @@ export default function SettingsAccount() {
   // shortcut: only this panel re-reads; the header avatar follows on the next `/auth/me` (page load). Add a session refresh if it must update live.
   const saved = reload;
   const on = useGate();
-  const { data: stats } = useApi("settings:profile-stats", () => profileApi.stats(), { enabled: !on.agentPlayer });
+  const { data: stats, error: statsError } = useApi("settings:profile-stats", () => profileApi.stats(), { enabled: !on.agentPlayer });
   const wagered = stats?.wagered?.usd != null ? `$${Number(stats.wagered.usd).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—";
   // `GET /user/vip`; Unranked until it answers, on a failed read, or with VIP switched off.
   const { data: vip } = useApi("vip:progress", () => vipApi.progress(), { enabled: on.ready && on("vip") });
@@ -145,7 +145,7 @@ export default function SettingsAccount() {
           </div>
         </div>
       </form>
-      {!on.demo && <PlayStats />}
+      {!on.demo && <PlayStats stats={stats} failed={Boolean(statsError)} />}
       {/* Medals sit with quests under the owner's Challenges switch (and so never for an agent's player). */}
       {on("challenges") && <MedalStrip />}
       {editing === "avatar" && on.avatars && <AvatarPickerModal current={me?.avatar} onClose={() => setEditing(null)} onSaved={saved} />}

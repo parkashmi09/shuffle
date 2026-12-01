@@ -25,7 +25,7 @@ export type UiSupport = { status: 'toggle'; variant: string; surfaces: string } 
 export const SITE_UI: Record<string, UiSupport> = {
   vip: { status: 'toggle', variant: 'program_page', surfaces: '/vip-program (public page signed out; overview, rewards and levels signed in), header VIP panel' },
   promotions: { status: 'toggle', variant: 'tile_grid', surfaces: '/promotions tiles with All/Casino/Sports tabs, /promotions/:slug and /sports/promotions/:slug articles' },
-  bonus: { status: 'toggle', variant: 'reward_cards', surfaces: 'rakeback, daily, weekly and monthly reward cards plus Daily Reload / Pre-Monthly cards on /vip-program and in the VIP panel, Daily Reload calendar on /vip-program; redeem-code modal from the user menu' },
+  bonus: { status: 'toggle', variant: 'reward_cards', surfaces: 'rakeback, daily, weekly and monthly reward cards plus Daily Reload / Pre-Monthly cards on /vip-program and in the VIP panel, Daily Reload calendar on /vip-program; redeem-code modal from the user menu; /deposit-offer page (linked from promotions and the deposit tab); wagering contribution table' },
   affiliate: { status: 'toggle', variant: 'marketing_dashboard', surfaces: '/affiliate marketing page, /affiliate/overview, referred-users, campaigns, earnings' },
   races: { status: 'toggle', variant: 'tournaments', surfaces: 'home tournaments carousel, Weekly Race tab on the activity board, race info modal with a History tab of settled races' },
   challenges: { status: 'toggle', variant: 'multiplier_grid', surfaces: '/challenges grid with Live/Finished tabs, a signed-in Quests tab (daily quests), medal strip on Settings → Account' },

@@ -16,6 +16,7 @@
  * `providerBrands` are passed in rather than imported.
  */
 import { capturedArtFor } from "./gameRefs";
+import { isHiddenName } from "./playerProfile";
 
 /** Same base the API client uses, so an absolute `VITE_API_BASE` still resolves images. */
 const API_BASE = import.meta.env.VITE_API_BASE || "/api/v1";
@@ -233,7 +234,7 @@ export const toStandingRows = (rows) => (Array.isArray(rows) ? rows.map(toStandi
 export const toRaceRows = (rows, currency) =>
   (Array.isArray(rows) ? rows : []).map((r) => ({
     rank: r.rank,
-    user: r.name ? { name: r.name, vip: null } : null,
+    user: isHiddenName(r.name) ? null : { name: r.name, vip: null, id: r.userId ?? null },
     amount: `$${formatAmount(r.usdWagered)}`,
     prize: Number(r.payout) > 0 ? `${formatAmount(r.payout)} ${currency || ""}`.trim() : null,
     coin: String(currency || "").toLowerCase(),
