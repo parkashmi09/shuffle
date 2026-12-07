@@ -3,6 +3,7 @@ import { cx } from "../lib/carousel";
 import { Pagination, PromotionTile } from "./PromotionsPage";
 import { site } from "../lib/endpoints";
 import { blogListQuery, blogToTile, matchesBlogTab } from "../lib/blogs";
+import { useSiteVersion } from "../lib/siteLive";
 
 const TABS = [
   { id: "all", label: "All", alt: "all", icon: "/icons/sports-leagues.svg" },
@@ -18,6 +19,7 @@ const PER_PAGE = 9;
 
 export default function BlogPage() {
   const [tab, setTab] = useState("all");
+  const blogsVersion = useSiteVersion("blogs");
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState([]);
   const [totalPages, setTotalPages] = useState(1);
@@ -53,7 +55,7 @@ export default function BlogPage() {
     return () => {
       cancelled = true;
     };
-  }, [tab, page]);
+  }, [tab, page, blogsVersion]);
 
   const tiles = useMemo(() => rows.map(blogToTile), [rows]);
   const featured = tab === "all" && page === 1 ? tiles[0] : null;

@@ -214,7 +214,15 @@ export function SessionProvider({ children }) {
         if (!data?.credit || typeof data.credit !== "object") return;
         setState((s) => (s.user ? { ...s, balances: { ...(s.balances ?? {}), ...Object.fromEntries(Object.entries(data.credit).map(([code, value]) => [code.toUpperCase(), value])) } } : s));
       }),
-      onLive(LIVE.ACCOUNT_UPDATED, () => loadBalances()),
+      // A lock or capability change: `/auth/me` again, so the gates follow without waiting for a 403.
+      onLive(LIVE.ACCOUNT_UPDATED, () => {
+        markLiveWritten(); // a state from before the change must not answer `/auth/me`
+        loadBalances();
+        authApi.me().then((me) => {
+          setPlayerCapabilities(capabilitiesOf(me));
+          setState((s) => (s.user ? { ...s, user: { ...s.user, ...me } } : s));
+        }, () => {});
+      }),
       // A coin switched on or off changes what the wallet answers: a state from before it must not.
       onLive(LIVE.CURRENCIES_UPDATED, () => {
         markLiveWritten();

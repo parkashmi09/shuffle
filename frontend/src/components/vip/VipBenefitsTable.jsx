@@ -14,6 +14,7 @@
 
 import { vip } from "../../lib/endpoints";
 import { useApi } from "../../lib/useResource";
+import { useSiteVersion } from "../../lib/siteLive";
 
 const titleCase = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -28,7 +29,7 @@ async function loadTable() {
 }
 
 export default function VipBenefitsTable() {
-  const { data: table, error } = useApi("vip:benefits", loadTable);
+  const { data: table, error } = useApi(`vip:benefits:${useSiteVersion("vipBranding")}`, loadTable);
   if (error || (table && !table.rows.length)) {
     return (
       <div className="Table_root">

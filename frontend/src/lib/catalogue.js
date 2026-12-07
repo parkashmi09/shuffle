@@ -7,6 +7,7 @@ import { providerBrands } from "../data/providerBrands";
 import { adminCategorySlug } from "./categories";
 import { useGate } from "./gates";
 import { underAgentBase } from "./agentBase";
+import { useSiteVersion } from "./siteLive";
 
 /** The site admin's category flag behind a lobby slug (`/admin/site-config/public`). */
 const SLUG_FLAG = { originals: "originals", "shuffle-games": "originals", slots: "slotsgames", "live-casino": "livegames" };
@@ -17,7 +18,7 @@ const SLUG_FLAG = { originals: "originals", "shuffle-games": "originals", slots:
  */
 export function useCategoryOn() {
   const on = useGate();
-  const { data: cats } = useApi("casino:categories", () => casino.categories());
+  const { data: cats } = useApi(`casino:categories:${useSiteVersion("games")}`, () => casino.categories());
   return (slug) => {
     if (SLUG_FLAG[slug] && !on(SLUG_FLAG[slug])) return false;
     const admin = adminCategorySlug(slug);
@@ -98,7 +99,7 @@ export function useLobbySection(id) {
   const categoryOn = useCategoryOn();
 
   const { data, isLive } = useResource(
-    `lobby:${id}`,
+    `lobby:${id}:${useSiteVersion("games")}`,
     async () => {
       // The Originals row is the admin's Originals list and nothing else (admin → Originals → Games).
       if (id === "shuffle-games") return originalCards();
@@ -122,7 +123,7 @@ export function useLobbySection(id) {
  * (`{ rows, total }`). The bundled brand list supplies logos and names, never extra tiles.
  */
 export function useProviders() {
-  const { data, loading, error } = useApi("providers", async () => toProviders((await casino.providers())?.rows, [], providerBrands));
+  const { data, loading, error } = useApi(`providers:${useSiteVersion("games")}`, async () => toProviders((await casino.providers())?.rows, [], providerBrands));
   return { providers: data || [], loading, error };
 }
 
@@ -134,7 +135,7 @@ export function useProviders() {
 export function useBanners() {
   const agentSite = underAgentBase();
   const { data, isLive } = useResource(
-    agentSite ? "banners:agent" : "banners",
+    `${agentSite ? "banners:agent" : "banners"}:${useSiteVersion("banners")}`,
     async () => {
       // `withHidden`: a placement the admin hid comes back as `{type, mode, active: false}` only (no art).
       const shown = (b) => b.url && b.active !== false && b.hasImage !== false;
@@ -219,7 +220,7 @@ if (import.meta.env.DEV) {
  */
 export function useCategory(slug, { captured, category, search, provider, sort, limit = 40, admin } = {}) {
   const { data, isLive, loading } = useResource(
-    `category:${slug}:${category || ""}:${search || ""}:${provider || ""}:${sort || ""}:${limit}:${admin || ""}`,
+    `category:${useSiteVersion("games")}:${slug}:${category || ""}:${search || ""}:${provider || ""}:${sort || ""}:${limit}:${admin || ""}`,
     async () => {
       if (slug === "originals") {
         const needle = (search || "").toLowerCase();
@@ -261,7 +262,7 @@ export function useCategory(slug, { captured, category, search, provider, sort, 
  */
 export function useProviderGames(name, { limit = 40 } = {}) {
   const { data, loading, error } = useApi(
-    `provider-games:${name || ""}:${limit}`,
+    `provider-games:${name || ""}:${limit}:${useSiteVersion("games")}`,
     async () => {
       const { data: rows, meta } = await casino.gamesByProvider(name, { limit });
       const games = toGameCards(rows);
@@ -285,14 +286,14 @@ export function useProviderGames(name, { limit = 40 } = {}) {
  * artwork substitution — rather than a second, differently-shaped object.
  */
 export function useGame(uuid) {
-  const { data, loading, error } = useApi(`game:${uuid}`, () => casino.game(uuid), { enabled: Boolean(uuid) });
+  const { data, loading, error } = useApi(`game:${uuid}:${useSiteVersion("games")}`, () => casino.game(uuid), { enabled: Boolean(uuid) });
   const game = useMemo(() => (data ? { ...toGameCard(data), type: data.type ?? null, launchCurrencies: data.launchCurrencies ?? null } : null), [data]);
   return { game, loading, error };
 }
 
 /** One Original, by `game_code`, from the admin's list. A code that is not on it is the not-found state. */
 export function useOriginal(code) {
-  const { data, loading, error } = useApi("originals:list", () => jsGames.originals(), { enabled: Boolean(code) });
+  const { data, loading, error } = useApi(`originals:list:${useSiteVersion("games")}`, () => jsGames.originals(), { enabled: Boolean(code) });
   const row = Array.isArray(data) ? data.find((g) => g.game_code === code) : null;
   const game = useMemo(() => (row ? originalCard(row) : null), [row]);
   return { game, loading, error: error || (Array.isArray(data) && !row ? new Error("Game not found") : null) };

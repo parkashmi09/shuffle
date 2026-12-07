@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { cx } from "../../lib/carousel";
 import { ApiError } from "../../lib/api";
@@ -41,10 +41,6 @@ function formatWhen(iso) {
   });
 }
 
-function notifyUnreadChanged(unread) {
-  window.dispatchEvent(new CustomEvent("shuffle:notifications-updated", { detail: { unread } }));
-}
-
 export default function NotificationPanel({ open, filter, onFilterChange, onClose }) {
   const { signedIn } = useSession();
   const [actionPending, setActionPending] = useState(false);
@@ -69,18 +65,6 @@ export default function NotificationPanel({ open, filter, onFilterChange, onClos
   const refreshInbox = useCallback(() => {
     setRefreshKey((k) => k + 1);
   }, []);
-
-  useEffect(() => {
-    if (!signedIn) return;
-    notificationsApi
-      .unreadCount()
-      .then((res) => notifyUnreadChanged(Number(res?.unread ?? 0)))
-      .catch(() => {});
-  }, [signedIn, refreshKey]);
-
-  useEffect(() => {
-    if (signedIn && open) notifyUnreadChanged(unreadTotal);
-  }, [signedIn, open, unreadTotal]);
 
   const markAllRead = async () => {
     if (actionPending || unreadTotal === 0) return;

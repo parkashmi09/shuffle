@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { io } from "socket.io-client";
 import { SOCKET_BASE } from "../exchange/services/realtime";
-import { invalidateSharedReads, tokens } from "./api";
+import { invalidateSharedReads, refreshAccessToken, tokens } from "./api";
 import { liveState, onSyncWanted, publishLiveState, setLiveActive } from "./liveStore";
 import { playChime, primeChime } from "./chime";
 import { alertError, alertSuccess } from "./alerts";
@@ -31,7 +31,7 @@ import { agentPlayerCaps, underAgentBase } from "./agentBase";
  * localStorage so a reload is gated before `/auth/me` answers.
  */
 
-const versions = { features: 0, flags: 0, branding: 0, content: 0, caps: 0, kyc: 0, affiliate: 0, notifications: 0, vip: 0, promotions: 0 };
+const versions = { features: 0, flags: 0, branding: 0, content: 0, caps: 0, kyc: 0, affiliate: 0, notifications: 0, vip: 0, promotions: 0, games: 0, banners: 0, blogs: 0, vipBranding: 0 };
 const listeners = new Set();
 const resets = { features: [], flags: [], branding: [], content: [] };
 
@@ -159,15 +159,51 @@ function applyNotice(body) {
   (BAD_NEWS.test(String(notice.kind)) ? alertError : alertSuccess)(notice.title);
 }
 
+/** The access token's `exp` has passed (30 s early); false when signed out or unreadable. */
+function tokenExpired() {
+  try {
+    const part = tokens.access()?.split(".")[1];
+    const exp = part ? JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))).exp : null;
+    return typeof exp === "number" && exp * 1000 < Date.now() + 30_000;
+  } catch {
+    return false;
+  }
+}
+
+/** contentUpdated scope → the part it re-reads (backend packages/common/src/contentPush.js; branding is handled apart). */
+const SCOPE_PARTS = {
+  "admin:site-content": "content",
+  "admin:promotions": "promotions",
+  "user:race": "promotions",
+  "user:raffle": "promotions",
+  "user:reload-rewards": "promotions",
+  "user:bonus": "promotions",
+  "user:spin-wheel": "promotions",
+  "casino:challenges": "promotions",
+  "casino:games": "games",
+  "casino:catalogue": "games",
+  "casino:gis": "games",
+  "casino:original-games": "games",
+  "admin:original-games": "games",
+  "admin:banners": "banners",
+  "admin:blogs": "blogs",
+  "admin:vip-branding": "vipBranding",
+};
+
 let socket = null;
 /** Called once from main.jsx. A socket that cannot open only loses the live part. */
 export function startSiteLive() {
   if (socket || typeof window === "undefined") return;
   try {
     // The token (re-read on every connect) puts a signed-in socket in the player's room, so their own pushes arrive.
+    // An expired token (a reconnect after sleep) is refreshed first, as in hash realtime.js, or the socket opens as a guest.
     socket = io(SOCKET_BASE || undefined, { path: "/ws/user/socket.io", transports: ["websocket"], reconnection: true, auth: (cb) => {
-      openedWith = tokens.access() || null;
-      cb({ token: openedWith || undefined });
+      const send = () => {
+        openedWith = tokens.access() || null;
+        cb({ token: openedWith || undefined });
+      };
+      if (tokenExpired()) refreshAccessToken().finally(send);
+      else send();
     } });
   } catch {
     setLiveActive(false);
@@ -195,8 +231,8 @@ export function startSiteLive() {
     const scopes = decode(frame)?.scopes;
     if (!Array.isArray(scopes)) return;
     if (scopes.includes("admin:branding")) (invalidateSharedReads(), bump("branding"));
-    if (scopes.includes("admin:site-content")) bump("content");
-    if (scopes.includes("admin:promotions")) bump("promotions");
+    const parts = new Set(scopes.map((scope) => SCOPE_PARTS[scope]).filter(Boolean));
+    if (parts.size) bump(...parts);
   });
   // An admin's KYC review (`{ notification: { kind: "kyc_approved" | "kyc_rejected" } }`) re-reads every KYC gate.
   // `affiliate_reward` / `affiliate_commission` re-read the affiliate dashboard; `vip_rank_up` claims the reward (useVipRankUps).
@@ -231,20 +267,21 @@ export const USER_EVENTS = Object.freeze({
 });
 
 /**
- * One player event over `/ws/user` and its ack. The push socket above is opened signed out, so a
- * short-lived socket carries the token instead. Resolves the reply; rejects `{ message, code, details }`
+ * One player event over `/ws/user` and its ack: on the push socket above when it is up and signed in,
+ * else on a short-lived socket that carries the token. Resolves the reply; rejects `{ message, code, details }`
  * on a refusal (`{ status: "<msg>", error: { code } }` or `{ error: { code, message } }`).
  */
 export function userRequest(event, payload, timeoutMs = 15_000) {
   return new Promise((resolve, reject) => {
-    const s = io(SOCKET_BASE || undefined, { path: "/ws/user/socket.io", transports: ["websocket"], auth: { token: tokens.access() || undefined }, forceNew: true, reconnection: false });
+    const shared = Boolean(socket?.connected && openedWith);
+    const s = shared ? socket : io(SOCKET_BASE || undefined, { path: "/ws/user/socket.io", transports: ["websocket"], auth: { token: tokens.access() || undefined }, forceNew: true, reconnection: false });
     const fail = (message, code, details = null) => reject(Object.assign(new Error(message), { code, details }));
-    s.on("connect_error", () => {
+    if (!shared) s.on("connect_error", () => {
       s.close();
       fail("Could not reach the server. Please try again.", "SOCKET_UNREACHABLE");
     });
     s.timeout(timeoutMs).emit(event, new TextEncoder().encode(JSON.stringify(payload ?? {})), (timedOut, frame) => {
-      s.close();
+      if (!shared) s.close();
       if (timedOut) return fail("The server did not answer in time. Please try again.", "SOCKET_TIMEOUT");
       const data = decode(frame);
       if (!data) return fail("The server sent an unreadable reply.", "SOCKET_BAD_FRAME");
