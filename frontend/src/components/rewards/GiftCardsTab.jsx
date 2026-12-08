@@ -10,13 +10,15 @@ import { useSession } from "../../lib/sessionContext";
  *
  * `GET /user/gift-cards` lists the cards the player can see with their deposit and wager progress; a card is
  * taken with `POST .../activate` (starts its clock) and paid with `POST .../claim` once both conditions are met.
- * `GET .../claimed` is the history.
+ * `GET .../claimed` is the history. A card hidden from the list (code-only) is taken by typing its code:
+ * `POST .../redeem` activates it, after which the list shows it. Not the bonus code of the Code tab.
  */
 export default function GiftCardsTab() {
   const { refreshBalances } = useSession();
   const { data, loading, error, reload } = useApi("gift-cards", () => giftApi.list());
   const { data: claimed, reload: reloadClaimed } = useApi("gift-cards:claimed", () => giftApi.claimed({ limit: 10 }));
   const [busy, setBusy] = useState(null);
+  const [code, setCode] = useState("");
   const cards = (Array.isArray(data) ? data : []).filter((c) => c.usergiftcards?.status !== "Claimed");
   const history = Array.isArray(claimed) ? claimed : [];
 
@@ -40,11 +42,55 @@ export default function GiftCardsTab() {
     }
   };
 
-  if (loading) return <p className="RaceInfoModal_text">Loading…</p>;
-  if (error && !data) return <p className="RaceInfoModal_text" role="alert">{error.message || "Could not load your gift cards."}</p>;
+  const redeem = async (event) => {
+    event.preventDefault();
+    const value = code.trim();
+    if (!value || busy != null) return;
+    setBusy("code");
+    try {
+      const r = await giftApi.redeem(value);
+      setCode("");
+      alertSuccess(`Gift card ${r.card?.uniqueKey ?? value} activated. Meet its conditions, then claim it.`);
+      reload();
+    } catch (e) {
+      alertFromError(e, "That gift card code could not be redeemed.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const form = (
+    <form className="RedeemCodeForm_root" onSubmit={redeem}>
+      <div className="TextInput_formControlWrapper">
+        <div className="InputWrapper_root">
+          <input
+            className="Input_root"
+            aria-label="Gift card code"
+            autoComplete="off"
+            placeholder="Enter gift card code"
+            value={code}
+            maxLength={80}
+            disabled={busy != null}
+            onChange={(event) => setCode(event.target.value)}
+          />
+        </div>
+      </div>
+      <button
+        type="submit"
+        className="ButtonVariants_root ButtonVariants_buttonHeightLarge ButtonVariants_primary RedeemCodeForm_button"
+        disabled={!code.trim() || busy != null}
+      >
+        <span className="ButtonVariants_buttonContent">{busy === "code" ? "…" : "Redeem"}</span>
+      </button>
+    </form>
+  );
+
+  if (loading) return <div className="RewardStack_root">{form}<p className="RaceInfoModal_text">Loading…</p></div>;
+  if (error && !data) return <div className="RewardStack_root">{form}<p className="RaceInfoModal_text" role="alert">{error.message || "Could not load your gift cards."}</p></div>;
 
   return (
     <div className="RewardStack_root">
+      {form}
       {cards.length === 0 && <p className="RaceInfoModal_text">No gift cards available right now.</p>}
       {cards.map(({ giftcards: card, usergiftcards: mine, deposit, wager }) => {
         const activated = mine?.status === "Activated" && !mine.expired;

@@ -6,7 +6,7 @@ import { useGate } from "../../lib/gates";
 import { openExternal, useBranding, useSiteContent, useSupportHref } from "../../lib/siteContent";
 import { useApi } from "../../lib/useResource";
 import { useThemeMode } from "../../lib/themeMode";
-import { preferences as preferencesApi } from "../../lib/endpoints";
+import { preferences as preferencesApi, presence } from "../../lib/endpoints";
 import { alertFromError } from "../../lib/alerts";
 import { LANGUAGES, setLanguage as setI18nLanguage, useAllowedLanguages, useLanguage } from "../../lib/i18n";
 
@@ -21,6 +21,28 @@ const HREF_GATES = [
   [/blog/i, "blog"], // also an external blog site
   [/redeem|gift|bonus/i, "bonus"],
 ];
+
+/** How often the online count is re-read; `GET /user/presence` has no socket push. */
+const PRESENCE_MS = 60_000;
+
+/** "N online" in the footer's bottom row: the public socket count. Hidden until the transport answers. */
+function OnlineCount() {
+  const { data, reload } = useApi("footer:presence", () => presence.count());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden) reload();
+    }, PRESENCE_MS);
+    return () => clearInterval(timer);
+  }, [reload]);
+  if (!data?.available) return null;
+  const count = Number(data.connections).toLocaleString("en-US");
+  return (
+    <span className="Footer_online">
+      <span className="Footer_onlineDot" aria-hidden="true" />
+      {count} online
+    </span>
+  );
+}
 
 const columns = [
   {
@@ -316,7 +338,10 @@ export default function Footer() {
         )}
 
         <div className="Footer_footerBottom">
-          <span>{Number.isFinite(ethUsd) && ethUsd > 0 ? `1 ETH = $${ethUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""}</span>
+          <span className="Footer_bottomLeft">
+            <span>{Number.isFinite(ethUsd) && ethUsd > 0 ? `1 ETH = $${ethUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""}</span>
+            <OnlineCount />
+          </span>
           <div className="Footer_bottomRight">
             <span className="Footer_copyrightText">{legal?.copyright || `© ${new Date().getFullYear()} ${siteName} | All Rights Reserved`}</span>
             <div className="Footer_bottomRightIcons">

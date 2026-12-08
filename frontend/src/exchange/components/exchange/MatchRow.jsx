@@ -2,6 +2,37 @@ import { Link } from './stakeKit'; // stake: hash uses react-router-dom
 import OddsCell from './OddsCell';
 import { BetbyIcon, IconTv, MarketBadge } from './icons';
 import { cx, formatStartTime } from './utils';
+import { useEffect, useState } from 'react';
+import { teamLogos } from '../../../lib/endpoints';
+
+/** One read per fixture for the page's life: the lobby remounts rows on every tab / poll. */
+const logoCache = new Map();
+
+/** `{ home, away }` logo URLs from `GET /sports/team-logos/match`, null when the feeds have none or it fails. */
+function useTeamLogos({ home, away, stime }) {
+  // The feed's own time string: the backend reads it in the feed's zone, the browser's zone would shift it.
+  const start = stime ? String(stime) : undefined;
+  const key = `${home}|${away}|${start ?? ''}`;
+  const [logos, setLogos] = useState(null);
+  useEffect(() => {
+    if (!home || !away) return undefined;
+    let alive = true;
+    if (!logoCache.has(key)) {
+      logoCache.set(
+        key,
+        teamLogos
+          .match({ home, away, ...(start && { start }) })
+          .then((r) => ({ home: r?.home?.logo ?? null, away: r?.away?.logo ?? null }))
+          .catch(() => null)
+      );
+    }
+    logoCache.get(key).then((v) => alive && setLogos(v));
+    return () => {
+      alive = false;
+    };
+  }, [key, home, away, start]);
+  return logos;
+}
 
 const OUTCOMES = [
   ['home', '1'],
@@ -37,10 +68,18 @@ export const PAIR_W = 'sm:w-[6.5rem]';
 export default function MatchRow({ match, to, onOpen, onSelect, formatTime = formatStartTime, formatSize }) {
   const locked = match.status && !['ACTIVE', 'OPEN'].includes(String(match.status).toUpperCase());
 
+  const logos = useTeamLogos(match);
+  const team = (name, logo) => (
+    <span className="flex min-w-0 items-center gap-1.5">
+      {logo && <img src={logo} alt="" width={16} height={16} loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} className="size-4 flex-none rounded-full object-contain" />}
+      <span className="truncate text-sm font-semibold text-primary">{name}</span>
+    </span>
+  );
+
   const head = (
     <span className="flex min-w-0 flex-col">
-      <span className="truncate text-sm font-semibold text-primary">{match.home}</span>
-      <span className="truncate text-sm font-semibold text-primary">{match.away}</span>
+      {team(match.home, logos?.home)}
+      {team(match.away, logos?.away)}
     </span>
   );
 

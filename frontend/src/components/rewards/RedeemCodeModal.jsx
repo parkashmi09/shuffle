@@ -40,7 +40,7 @@ export default function RedeemCodeModal({ onClose }) {
   const inputRef = useRef(null);
   // Bonus codes (owner `bonus`) and gift cards (owner `gift_cards`) share the dialog; either may be off.
   const on = useGate();
-  const tabs = [on("bonus") && { id: "code", label: "Code" }, on("giftcards") && { id: "gift", label: "Gift Cards" }].filter(Boolean);
+  const tabs = [on("bonus") && { id: "code", label: "Bonus Code" }, on("giftcards") && { id: "gift", label: "Gift Cards" }].filter(Boolean);
   const [picked, setPicked] = useState("code");
   const tab = tabs.some((t) => t.id === picked) ? picked : tabs[0]?.id;
 

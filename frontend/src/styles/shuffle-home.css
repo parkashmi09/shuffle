@@ -4518,6 +4518,25 @@ a.CarouselHeader_viewAllButton.CarouselHeader_viewAllButtonAlwaysVisible {
 
 }
 
+.Footer_bottomLeft {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.Footer_online {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+}
+
+.Footer_onlineDot {
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: var(--success, #2fd18b);
+}
+
 .Footer_footerBottom {
   padding-top: var(--spacing-lg2);
   color: var(--color-gray400);

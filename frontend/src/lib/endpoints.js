@@ -134,8 +134,20 @@ export const giftCards = {
   list: () => get("/user/gift-cards"),
   claimed: (query) => get("/user/gift-cards/claimed", { query }),
   activate: (giftCardId) => post("/user/gift-cards/activate", { giftCardId }),
+  /** Activates a card by its code (the only way into a code-only card): `{ giftCardId, status, startDate, card }`. */
+  redeem: (code) => post("/user/gift-cards/redeem", { code }),
   /** Answers `{ giftCardId, status, amount, currency, newBalance }`. */
   claim: (giftCardId) => post("/user/gift-cards/claim", { giftCardId }),
+};
+
+/** Online count, public: `{ available, connections, players, guests, scope }`. No socket push; poll it. */
+export const presence = {
+  count: () => get("/user/presence", { auth: false }),
+};
+
+/** Both team logos of one match, public: `{ home: { logo, matched }, away: { logo, matched }, event }`; logos are URLs or null. */
+export const teamLogos = {
+  match: (query) => get("/sports/team-logos/match", { auth: false, query }),
 };
 
 /**
