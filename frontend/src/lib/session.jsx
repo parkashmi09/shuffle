@@ -86,7 +86,7 @@ export function SessionProvider({ children }) {
     balances: null,
     // A stored token means a session may exist; the shell must not flash the
     // signed-out header before `/auth/me` has answered.
-    status: tokens.access() ? "restoring" : "anonymous",
+    status: tokens.has() ? "restoring" : "anonymous",
   }));
 
   /**

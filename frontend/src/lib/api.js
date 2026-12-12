@@ -20,6 +20,13 @@ const BASE = import.meta.env.VITE_API_BASE || "/api/v1";
 /** The API's origin ("" when same-origin), for an upload path like `/api/v1/...` the backend hands back. */
 export const API_ORIGIN = BASE.replace(/\/api\/v1\/?$/, "");
 
+/**
+ * The access token is memory only (`accessToken` below), out of reach of a script reading storage.
+ * A reload starts without it: `SESSION_KEY` is a non-secret hint that a cookie session may exist, and
+ * the first authenticated request's 401 refreshes through the cookie. `ACCESS_KEY` is only read once,
+ * to move a token stored before this change into memory, and then removed.
+ */
+const SESSION_KEY = "shuffle.session";
 const ACCESS_KEY = "shuffle.accessToken";
 /**
  * The refresh token lives in the backend's httpOnly cookie (`X-Refresh-Cookie: 1` on every
@@ -77,15 +84,24 @@ const write = (k, v) => {
   }
 };
 
+/** Never written to storage — see `SESSION_KEY`. */
+let accessToken = read(ACCESS_KEY);
+if (accessToken) write(SESSION_KEY, "1");
+write(ACCESS_KEY, null);
+
 export const tokens = {
-  access: () => read(ACCESS_KEY),
+  access: () => accessToken,
   refresh: () => read(REFRESH_KEY),
-  set({ accessToken }) {
-    write(ACCESS_KEY, accessToken);
+  /** True once there is a session to try (token in memory, or the cookie hint) — not that it still works. */
+  has: () => Boolean(accessToken || read(SESSION_KEY) || read(REFRESH_KEY)),
+  set({ accessToken: next }) {
+    accessToken = next ?? null;
+    write(SESSION_KEY, accessToken ? "1" : null);
     write(REFRESH_KEY, null);
   },
   clear() {
-    write(ACCESS_KEY, null);
+    accessToken = null;
+    write(SESSION_KEY, null);
     write(REFRESH_KEY, null);
   },
 };
@@ -103,6 +119,11 @@ export const tokens = {
  */
 let refreshing = null;
 
+
+// One tab refreshes at a time: two tabs spending the same refresh cookie looks like token reuse to the
+// backend, which then revokes the whole session. The next tab sends the cookie the first one rotated.
+const withTabLock = (fn) => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('shuffle-refresh', fn) : fn());
+
 /** Called when refresh fails, so the session layer can drop the user. */
 let onAuthLost = () => {};
 export const setAuthLostHandler = (fn) => {
@@ -110,13 +131,13 @@ export const setAuthLostHandler = (fn) => {
 };
 
 export async function refreshAccessToken() {
-  // No access token means never signed in here: nothing to refresh.
-  if (!tokens.access()) return null;
+  // No session (token in memory or the cookie hint) means never signed in here: nothing to refresh.
+  if (!tokens.has()) return null;
   const legacy = tokens.refresh();
 
   refreshing =
     refreshing ||
-    (async () => {
+    withTabLock(async () => {
       try {
         const data = await request("/user/auth/refresh", {
           method: "POST",
@@ -134,7 +155,7 @@ export async function refreshAccessToken() {
       } finally {
         refreshing = null;
       }
-    })();
+    });
 
   return refreshing;
 }
@@ -259,8 +280,10 @@ async function send(path, { method = "GET", body, query, auth = true, retry = tr
 
   // A 401 on an authenticated call is the expected end of an access token's
   // life. Refresh once and replay; a second 401 is a real refusal.
-  if (res.status === 401 && retry && auth && tokens.access()) {
-    const fresh = await refreshAccessToken();
+  if (res.status === 401 && retry && auth && tokens.has()) {
+    // Another request already renewed the token this one was sent without (e.g. on reload): replay, don't rotate again.
+    const current = tokens.access();
+    const fresh = current && current !== token ? current : await refreshAccessToken();
     if (fresh) return send(path, { method, body, query, auth, retry: false, withMeta, blob, signal });
   }
 

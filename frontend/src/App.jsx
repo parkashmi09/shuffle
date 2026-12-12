@@ -1,31 +1,34 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import AppShell from "./components/layout/AppShell";
 import CasinoHome from "./pages/CasinoHome";
-import { CategoryPage } from "./pages/LatestReleasesPage";
-import ProvidersPage from "./pages/ProvidersPage";
-import ProviderPage from "./pages/ProviderPage";
-import GamePage from "./pages/GamePage";
-import { FavouritesPage, RecentlyPlayedPage } from "./pages/MyGamesPage";
-import BlogPage from "./pages/BlogPage";
-import BlogArticlePage from "./pages/BlogArticlePage";
-import { AffiliatePage } from "./pages/StaticPage";
-import AffiliateProgramPage from "./pages/AffiliateProgramPage";
 import { usePublicSiteConfig } from "./lib/usePublicSiteConfig";
-import VipPage from "./pages/VipPage";
-import SportsPage from "./pages/SportsPage";
-import ChallengesPage from "./pages/ChallengesPage";
-import PromotionsPage from "./pages/PromotionsPage";
-import PromotionArticlePage from "./pages/PromotionArticlePage";
-import DepositOfferPage from "./pages/DepositOfferPage";
-import TransactionsPage from "./pages/TransactionsPage";
-import SettingsPage from "./pages/SettingsPage";
-import ShuffleWisePage from "./pages/ShuffleWisePage";
 import { hasCategory } from "./lib/categories";
 import { navigate, usePath } from "./lib/router";
 import { useSession } from "./lib/sessionContext";
 import { useGate } from "./lib/gates";
 import { findPage, useSiteContent } from "./lib/siteContent";
 import { underAgentBase } from "./lib/agentBase";
+
+// Route code-splitting: every page but the lobby is its own chunk, fetched on first visit.
+const ProvidersPage = lazy(() => import("./pages/ProvidersPage"));
+const ProviderPage = lazy(() => import("./pages/ProviderPage"));
+const GamePage = lazy(() => import("./pages/GamePage"));
+const BlogPage = lazy(() => import("./pages/BlogPage"));
+const BlogArticlePage = lazy(() => import("./pages/BlogArticlePage"));
+const AffiliateProgramPage = lazy(() => import("./pages/AffiliateProgramPage"));
+const VipPage = lazy(() => import("./pages/VipPage"));
+const SportsPage = lazy(() => import("./pages/SportsPage"));
+const ChallengesPage = lazy(() => import("./pages/ChallengesPage"));
+const PromotionsPage = lazy(() => import("./pages/PromotionsPage"));
+const PromotionArticlePage = lazy(() => import("./pages/PromotionArticlePage"));
+const DepositOfferPage = lazy(() => import("./pages/DepositOfferPage"));
+const TransactionsPage = lazy(() => import("./pages/TransactionsPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const ShuffleWisePage = lazy(() => import("./pages/ShuffleWisePage"));
+const CategoryPage = lazy(() => import("./pages/LatestReleasesPage").then((m) => ({ default: m.CategoryPage })));
+const FavouritesPage = lazy(() => import("./pages/MyGamesPage").then((m) => ({ default: m.FavouritesPage })));
+const RecentlyPlayedPage = lazy(() => import("./pages/MyGamesPage").then((m) => ({ default: m.RecentlyPlayedPage })));
+const AffiliatePage = lazy(() => import("./pages/StaticPage").then((m) => ({ default: m.AffiliatePage })));
 
 const pages = {
   "/": CasinoHome,
@@ -181,6 +184,6 @@ export default function App() {
   if (underAgentBase() && (closed || AGENT_CLOSED.test(path))) return <AppShell><AgentHome /></AppShell>;
   // A page the owner or the site admin switched off is the lobby, like any unknown path.
   return (
-    <AppShell>{closed ? <CasinoHome /> : renderPage(path, content)}</AppShell>
+    <AppShell><Suspense fallback={null}>{closed ? <CasinoHome /> : renderPage(path, content)}</Suspense></AppShell>
   );
 }

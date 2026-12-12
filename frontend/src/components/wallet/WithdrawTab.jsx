@@ -27,7 +27,8 @@ import { useApi } from "../../lib/useResource";
  * debits the balance and queues the request for staff review.
  *
  * The validator is `.strict()` and conditional: `accountHolderName` is always
- * required, INR needs an IFSC **or** a UPI id, and every other currency needs
+ * required, INR needs a UPI id **or** an account number with its IFSC (formats as
+ * `INR_FORMATS` below), and every other currency needs
  * bank name, account number and IFSC together. That is mirrored in the form so
  * a player is told before the request rather than by a 422 after it.
  *
@@ -36,6 +37,13 @@ import { useApi } from "../../lib/useResource";
  */
 
 const PERCENTAGES = [25, 50, 75];
+
+/** INR payout formats, the same as backend bankAccounts.validators (which the fiat withdraw validator reuses). */
+const INR_FORMATS = {
+  upi: /^[\w.-]{2,256}@[A-Za-z][\w.-]{1,63}$/,
+  account: /^\d{6,20}$/,
+  ifsc: /^[A-Z]{4}0[A-Z0-9]{6}$/,
+};
 
 /** The withdrawal refusals a player can act on, in their words. */
 const WITHDRAW_REFUSALS = {
@@ -474,6 +482,9 @@ export default function WithdrawTab({
       if (!form.upiId.trim() && !(form.accountNumber.trim() && form.ifscCode.trim())) {
         return "For INR, enter a UPI id, or an account number with its IFSC code.";
       }
+      if (form.upiId.trim()) return INR_FORMATS.upi.test(form.upiId.trim()) ? null : "The UPI id must look like name@bank.";
+      if (!INR_FORMATS.account.test(form.accountNumber.replace(/\s/g, ""))) return "The account number must be 6 to 20 digits.";
+      if (!INR_FORMATS.ifsc.test(form.ifscCode.trim().toUpperCase())) return "The IFSC must be 11 characters, like SBIN0001234.";
       return null;
     }
     if (!form.bankName.trim() || !form.accountNumber.trim() || !form.ifscCode.trim()) {
@@ -531,8 +542,8 @@ export default function WithdrawTab({
             : {
                 method: "bank",
                 accountHolderName: holder,
-                accountNumber: form.accountNumber.trim(),
-                ifscCode: form.ifscCode.trim(),
+                accountNumber: form.accountNumber.replace(/\s/g, ""),
+                ifscCode: form.ifscCode.trim().toUpperCase(),
                 ...(form.bankName.trim() ? { bankName: form.bankName.trim() } : {}),
               }
         );

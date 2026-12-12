@@ -584,6 +584,8 @@ export default function GamePage({ uuid, originalCode }) {
                       // third-party origin, so nothing wider is granted.
                       allow="autoplay; fullscreen; clipboard-write; encrypted-media"
                       allowFullScreen
+                      // No allow-top-navigation: a provider page that errors must not take the site with it.
+                      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-modals allow-downloads"
                     />
                   </div>
                 ) : (

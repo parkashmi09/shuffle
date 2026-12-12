@@ -202,7 +202,8 @@ export function startSiteLive() {
         openedWith = tokens.access() || null;
         cb({ token: openedWith || undefined });
       };
-      if (tokenExpired()) refreshAccessToken().finally(send);
+      // No token in memory but a session hint (a reload): refresh first too, or a signed-in player opens as a guest.
+      if (tokenExpired() || (!tokens.access() && tokens.has())) refreshAccessToken().finally(send);
       else send();
     } });
   } catch {
@@ -299,7 +300,7 @@ export function userRequest(event, payload, timeoutMs = 15_000) {
 const CAPS_KEY = "shuffle.playerCapabilities";
 // Cleared on sign-out (session.jsx), so what is stored is the current player's.
 let caps = (() => {
-  if (!tokens.access()) return null;
+  if (!tokens.has()) return null;
   try {
     return JSON.parse(localStorage.getItem(CAPS_KEY) ?? "null");
   } catch {
