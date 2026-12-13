@@ -211,6 +211,8 @@ function retryDelay(res, n) {
  */
 export async function request(path, opts = {}) {
   const { method = "GET", body, query, auth = true, withMeta = false, signal } = opts;
+  // A reload starts with no access token in memory: the cookie session buys one first, not after a 401.
+  if (auth && !tokens.access() && tokens.has()) await refreshAccessToken();
   if (String(method).toUpperCase() !== "GET") {
     // A write: never shared or retried; every kept read is stale, the socket's state too, and a
     // state built after it is asked for once it has landed.
